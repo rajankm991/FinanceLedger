@@ -638,7 +638,7 @@ const today = () => { const d = new Date(); return d.getFullYear()+'-'+String(d.
 const niceDate = iso => { const d = new Date(iso+'T00:00:00'); return isNaN(d) ? '—' : d.toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'numeric'}); };
 const yr = t => +t.date.slice(0,4), mo = t => +t.date.slice(5,7);
 const cls = n => n >= 0 ? 'pos' : 'neg';
-function amtCell(t){ const neg = t.amount < 0; const base = t.type==='Income' ? 1 : -1; const sign = t.type==='Investment' ? '▸' : ((neg ? -base : base) > 0 ? '+' : '−'); const c = t.type==='Investment' ? 'warn' : ((neg ? -base : base) > 0 ? 'pos' : 'neg'); return `<td class="r mono ${c}">${sign}${money(Math.abs(t.amount))}</td>`; }
+function amtCell(t){ const neg = t.amount < 0; const base = t.type==='Income' ? 1 : -1; const sign = t.type==='Investment' ? '▸' : ((neg ? -base : base) > 0 ? '+' : '−'); const c = t.type==='Investment' ? 'warn' : ((neg ? -base : base) > 0 ? 'pos' : 'neg'); return `<td class="r mono ${c}">${sign}${money(Math.abs(t.amount))}${t.amountExpression ? `<small style="display:block;font-size:11px;font-weight:400;color:var(--muted,inherit);white-space:normal">${esc(t.amountExpression)} = ${esc(String(parseAmountExpression(t.amountExpression)))}</small>` : ''}</td>`; }
 function toast(m){
   const t=$('toast');
   const bars = [document.getElementById('selBar'), document.getElementById('pendingBulkBar')];
@@ -662,7 +662,7 @@ function years(){
   const ys = new Set(S.transactions.map(yr)); ys.add(now.getFullYear()); ys.add(ui.year);
   return [...ys].filter(y=>y>0).sort((a,b)=>b-a);
 }
-const opts = (arr, sel) => arr.map(o => `<option value="${esc(o)}" ${String(o)===String(sel)?'selected':''}>${esc(o)||'—'}</option>`).join('');
+const opts = (arr, sel) => { const a=[...arr], blank=a.filter(o=>o===''), actions=a.filter(o=>String(o).startsWith('__')), normal=a.filter(o=>o!==''&&!String(o).startsWith('__')).sort((x,y)=>String(x).localeCompare(String(y),undefined,{sensitivity:'base',numeric:true})); return [...blank,...normal,...actions].map(o => `<option value="${esc(o)}" ${String(o)===String(sel)?'selected':''}>${esc(o)||'—'}</option>`).join(''); };
 const catNames = kind => S.categories.filter(c => c.kind===kind).map(c=>c.name).sort();
 
 /* ---------- charts (plain SVG, work offline) ---------- */
@@ -884,7 +884,7 @@ function vHome(){
 
   return topbar('{n} Finance Dashboard', 'Smart insights into your money, at a glance',
     field('Year', `<select onchange="setY(this.value)">${opts(years(), y)}</select>`) +
-    field('Month', `<select onchange="setM(this.value)">${MONTHS.map((mm,i)=>`<option value="${i+1}" ${i+1===m?'selected':''}>${mm}</option>`).join('')}</select>`) +
+    field('Month', `<select onchange="setM(this.value)">${MONTHS.map((mm,i)=>({mm,i})).sort((a,b)=>a.mm.localeCompare(b.mm)).map(({mm,i})=>`<option value="${i+1}" ${i+1===m?'selected':''}>${mm}</option>`).join('')}</select>`) +
     field('Last Updated', `<div class="val">${ld ? niceDate(ld) : '—'}</div>`) + ``) + `
   ${isEmpty() ? welcomeCard() : ''}
   ${storageOK ? '' : '<div class="data-status" style="background:var(--red-tint);color:var(--red);border-color:#E8C1C6"><b>Changes will not be saved.</b> This browser view blocks storage. Open the file in Chrome (long-press ▸ Open with ▸ Chrome) or host the app, then try again.</div>'}
@@ -982,19 +982,20 @@ function pickPerson(n){   // tap a person: show all their entries in Transaction
   ui.f = {year:'', month:'', type:'Cashflow', cat:'', q:'', person:n}; ui.limit = 100; go('ledger');
 }
 function vLedger(){
-  const allCats = [...new Set([...S.categories.map(c=>c.name), ...S.transactions.map(t=>t.category)])].filter(Boolean).sort();
+  const type = ui.f.type;
+  const allCats = [...new Set([...S.categories.filter(c=>!type || c.kind===type).map(c=>c.name), ...S.transactions.filter(t=>!type || t.type===type).map(t=>t.category)])].filter(Boolean).sort();
   return topbar('All Transactions', 'Opens on the current month — change the filters or reset to see any other period', `<button class="loadbtn" onclick="txForm()">+ Add transaction</button>`) + `
   <div id="txSummary"></div>
   <div class="toolbar">
     ${field('Year', `<select onchange="ui.f.year=this.value;ui.limit=100;drawTxn()">${opts(['',...years()],ui.f.year).replace('>—<','>All<')}</select>`)}
-    ${field('Month', `<select onchange="ui.f.month=this.value;ui.limit=100;drawTxn()"><option value="">All</option>${MONTHS.map((mm,i)=>`<option value="${i+1}" ${+ui.f.month===i+1?'selected':''}>${mm}</option>`).join('')}</select>`)}
-    ${field('Type', `<select onchange="ui.f.type=this.value;ui.limit=100;drawTxn()">${opts(['','Income','Expense','Investment','Cashflow'],ui.f.type).replace('>—<','>All<')}</select>`)}
-    ${field('Person', `<select onchange="ui.f.person=this.value;ui.limit=100;drawTxn()">${opts(['',...people().map(p=>p.name).sort()],ui.f.person).replace('>—<','>All<')}</select>`)}
-    ${field('Category', `<select onchange="ui.f.cat=this.value;ui.limit=100;drawTxn()">${opts(['',...allCats],ui.f.cat).replace('>—<','>All<')}</select>`)}
+    ${field('Month', `<select onchange="ui.f.month=this.value;ui.limit=100;drawTxn()"><option value="">All</option>${MONTHS.map((mm,i)=>({mm,i})).sort((a,b)=>a.mm.localeCompare(b.mm)).map(({mm,i})=>`<option value="${i+1}" ${+ui.f.month===i+1?'selected':''}>${mm}</option>`).join('')}</select>`)}
+    ${field('Type', `<select onchange="ui.f.type=this.value;ui.f.person='';ui.f.cat='';ui.limit=100;render()">${opts(['','Income','Expense','Investment','Cashflow'],ui.f.type).replace('>—<','>All<')}</select>`)}
+    ${field('Person', `<select ${type && type!=='Cashflow'?'disabled':''} onchange="ui.f.person=this.value;ui.limit=100;drawTxn()">${opts(['',...people().map(p=>p.name).sort()],ui.f.person).replace('>—<','>All<')}</select>`)}
+    ${field('Category', `<select ${type==='Cashflow'?'disabled':''} onchange="ui.f.cat=this.value;ui.limit=100;drawTxn()">${opts(['',...allCats],ui.f.cat).replace('>—<','>All<')}</select>`)}
     <div class="field wide"><label>Search (description)</label><input type="search" value="${esc(ui.f.q)}" placeholder="e.g. groceries, rent, a place or person…" oninput="ui.f.q=this.value;ui.limit=100;drawTxn()"></div>
     <button class="loadbtn light resetbtn" onclick="resetTx()" title="Tap: current month and year · double tap: clear all filters">↺ Reset filters</button>
   </div>
-  <div class="panel"><div class="tscroll"><table><thead><tr id="txHead"></tr></thead><tbody id="txBody"></tbody></table></div>
+  <div class="panel"><label style="display:flex;align-items:center;gap:8px;margin:0 0 10px;font-size:12px;font-weight:600;cursor:pointer"><input type="checkbox" id="txGroupDate" ${ui.txGroupDate!==false?'checked':''} onchange="ui.txGroupDate=this.checked;drawTxn()" style="width:16px;height:16px;margin:0;flex:none">Group transactions by date</label><div class="tscroll"><table><thead><tr id="txHead"></tr></thead><tbody id="txBody"></tbody></table></div>
     <div id="txMore" style="text-align:center;margin-top:10px"></div></div><div id="selBar"></div>`;
 }
 function sortHead(cols, st, fn){
@@ -1003,13 +1004,23 @@ function sortHead(cols, st, fn){
 function sortTx(k){ ui.sort = {key:k, dir: ui.sort.key===k ? -ui.sort.dir : (k==='amount'||k==='date' ? -1 : 1)}; drawTxn(); }
 function drawTxn(){
   const list = txFiltered(), A = agg(list), shown = list.slice(0, ui.limit);
-  $('txSummary').innerHTML = `<div class="kpi-row kpi-5 kpi-6">
-    <div class="kpi c-income"><div class="lbl">Income</div><div class="num">${money(A.income)}</div></div>
-    <div class="kpi c-expense"><div class="lbl">Expense</div><div class="num">${money(A.expense)}</div></div>
-    <div class="kpi c-invest"><div class="lbl">Investment</div><div class="num">${money(A.inv)}</div></div>
-    <div class="kpi c-count"><div class="lbl">Cashflow</div><div class="num">${money(A.cash)}</div></div>
-    <div class="kpi c-savings"><div class="lbl">Balance</div><div class="num ${cls(A.net)}">${money(A.net)}</div></div>
-    <div class="kpi c-count"><div class="lbl">Transactions</div><div class="num">${list.length}</div></div></div>`;
+  if (ui.f.type === 'Cashflow') {
+    const given = list.filter(t=>t.cf!=='Received').reduce((v,t)=>v+Math.abs(t.amount||0),0);
+    const received = list.filter(t=>t.cf==='Received').reduce((v,t)=>v+Math.abs(t.amount||0),0);
+    $('txSummary').innerHTML = `<div class="kpi-row tx-cash-summary">
+      <div class="kpi c-expense"><div class="lbl">Total Given</div><div class="num">${money(given)}</div></div>
+      <div class="kpi c-income"><div class="lbl">Total Received</div><div class="num">${money(received)}</div></div>
+      <div class="kpi c-savings"><div class="lbl">Balance</div><div class="num">${money(given-received)}</div></div>
+      <div class="kpi c-count"><div class="lbl">Number of entries</div><div class="num">${list.length}</div></div></div>`;
+  } else {
+    $('txSummary').innerHTML = `<div class="kpi-row kpi-5 kpi-6">
+      <div class="kpi c-income"><div class="lbl">Income</div><div class="num">${money(A.income)}</div></div>
+      <div class="kpi c-expense"><div class="lbl">Expense</div><div class="num">${money(A.expense)}</div></div>
+      <div class="kpi c-invest"><div class="lbl">Investment</div><div class="num">${money(A.inv)}</div></div>
+      <div class="kpi c-count"><div class="lbl">Cashflow</div><div class="num">${money(A.cash)}</div></div>
+      <div class="kpi c-savings"><div class="lbl">Balance</div><div class="num ${cls(A.net)}">${money(A.net)}</div></div>
+      <div class="kpi c-count"><div class="lbl">Transactions</div><div class="num">${list.length}</div></div></div>`;
+  }
   $('txHead').innerHTML = pkHead('tx', list) + sortHead([['date','Date'],['description','Description'],['category','Category','hide-sm'],['type','Type'],['notes','Notes','hide-sm'],['amount','Amount','r']], ui.sort, 'sortTx');
   $('txBody').innerHTML = shown.map(t => `<tr class="click ${ui.pick.tx[t.id] ? 'picked' : ''}" onclick="txForm(${t.id})">${pkCell('tx', t)}<td class="mono">${niceDate(t.date)}</td><td><div class="trunc">${esc(t.description||t.category)}</div></td>
     <td class="hide-sm">${esc(t.category)}</td><td><span class="pill ${t.cf||t.type}">${t.cf||t.type}</span></td><td class="hide-sm"><div class="trunc">${esc(t.notes)}</div></td>
@@ -1040,7 +1051,7 @@ function vLending(){
   <div id="cfSummary"></div>
   <div class="panel"><h3><span>🤝</span> Balance per person <small>tap a name to see all their entries in Transactions</small></h3>
     <div class="field" style="margin:0 0 8px"><label>Sort by</label>
-      <select onchange="ui.cfPeopleSort=this.value;$('cfPeople').innerHTML=cfPeopleHtml()">${CF_PSORT.map(([k, l]) => `<option value="${k}" ${ui.cfPeopleSort===k?'selected':''}>${l}</option>`).join('')}</select></div>
+      <select onchange="ui.cfPeopleSort=this.value;$('cfPeople').innerHTML=cfPeopleHtml()">${[...CF_PSORT].sort((a,b)=>a[1].localeCompare(b[1])).map(([k, l]) => `<option value="${k}" ${ui.cfPeopleSort===k?'selected':''}>${l}</option>`).join('')}</select></div>
     <div id="cfPeople">${cfPeopleHtml()}</div></div>
   <div class="footnote">To add, edit or delete an entry, open <b>Transactions</b> and choose Type <b>Cashflow</b> (Given / Received + Person).</div>`;
 }
@@ -1126,7 +1137,7 @@ function vCards(){
   <div id="ccSummary"></div>
   <div class="toolbar">
     ${field('Year', `<select onchange="ui.cc.year=this.value;ui.cclimit=100;drawCc()">${opts(['', ...ccYears()], f.year).replace('>—<', '>All<')}</select>`)}
-    ${field('Month', `<select onchange="ui.cc.month=this.value;ui.cclimit=100;drawCc()"><option value="">All</option>${MONTHS.map((mm, i) => `<option value="${i+1}" ${+f.month === i+1 ? 'selected' : ''}>${mm}</option>`).join('')}</select>`)}
+    ${field('Month', `<select onchange="ui.cc.month=this.value;ui.cclimit=100;drawCc()"><option value="">All</option>${MONTHS.map((mm, i) => ({mm,i})).sort((a,b)=>a.mm.localeCompare(b.mm)).map(({mm,i}) => `<option value="${i+1}" ${+f.month === i+1 ? 'selected' : ''}>${mm}</option>`).join('')}</select>`)}
     ${field('Card_Type', `<select onchange="ui.cc.card=this.value;ui.cclimit=100;drawCc()">${opts(['', ...new Set([...L.types, ...S.cards.map(c => c.cardType).filter(Boolean)])], f.card).replace('>—<', '>All<')}</select>`)}
     ${field('Added_Txn', `<select onchange="ui.cc.added=this.value;ui.cclimit=100;drawCc()">${opts(['', 'Yes', 'No'], f.added).replace('>—<', '>All<')}</select>`)}
     <div class="field wide"><label>Search (desc)</label><input type="search" value="${esc(f.q)}" placeholder="e.g. fuel, groceries, a shop…" oninput="ui.cc.q=this.value;ui.cclimit=100;drawCc()"></div>
@@ -1314,8 +1325,8 @@ function ccForm(id, draft){
     <label>Card_Type</label>${pick('cc_type', L.types, c.cardType, 'card type')}
     <label>Mode</label>${pick('cc_mode', L.modes, c.mode, 'mode')}
     <label>Date</label><input id="cc_date" type="date" value="${c.date}">
-    <label>Amount</label><input id="cc_amt" type="number" inputmode="decimal" step="any" value="${c.amount}">
-    <label>CashBack</label>${(()=>{const vals=[...new Set([...(ccLists().cashback||[]),c.cashback])].sort((a,b)=>a-b);return `<select id="cc_cb" onchange="ccPick('cc_cb',this)">${opts(vals,c.cashback)}<option value="__new">+ Add new…</option><option value="__edit">✎ Edit list…</option></select><input id="cc_cb_new" type="number" min="0" max="100" step="0.01" placeholder="New cashback %" style="display:none;margin-top:6px">`})() }
+    <label>Amount</label><input id="cc_amt" type="text" inputmode="decimal" inputmode="decimal" step="any" value="${c.amount}">
+    <label>CashBack</label>${(()=>{const vals=[...new Set([...(ccLists().cashback||[]),c.cashback])].sort((a,b)=>a-b);return `<select id="cc_cb" onchange="ccPick('cc_cb',this)">${opts(vals,c.cashback)}<option value="__new">+ Add new…</option><option value="__edit">✎ Edit list…</option></select><input id="cc_cb_new" type="text" inputmode="decimal" min="0" max="100" step="0.01" placeholder="New cashback %" style="display:none;margin-top:6px">`})() }
     <label>Desc</label><input id="cc_desc" value="${esc(c.desc)}">
     <label>Added_Txn</label><select id="cc_added">${opts(['No', 'Yes'], c.added ? 'Yes' : 'No')}</select>`,
     `${id ? B('Delete', 'danger', `ccDel(${id})`) : ''}${id ? B('Copy', 'light', `copyForm('cc',[${id}])`) : ''}${B('Cancel', 'light', 'closeSheet()')}${B('Save', '', `ccSave(${id || 0})`)}`);
@@ -1415,7 +1426,7 @@ function ccAddTxnForm(){   // ticked entries that are still Added_Txn = No becom
     <div id="ca_cf" style="display:none"><label>Given or Received</label><select id="ca_cft">${opts(['Given', 'Received'], 'Given')}</select>
       <label>Person</label>${dstPerson('ca_p', '', '— pick a person —')}</div>
     <div id="ca_tx1"><label>Description</label><input id="ca_desc" value="${esc(desc)}"></div>
-    <label>Amount</label><input id="ca_amt" type="number" inputmode="decimal" step="any" value="${total}">
+    <label>Amount</label><input id="ca_amt" type="text" inputmode="decimal" inputmode="decimal" step="any" value="${total}">
     <div id="ca_tx2"><label>Category</label><select id="ca_cat">${opts(['', ...catNames('Expense')], '')}</select></div>
     <label>Payment mode</label><select id="ca_pay">${opts(PAY, pay)}</select>
     <label>Notes</label><input id="ca_notes" value="${esc(notes)}">`,
@@ -1574,12 +1585,12 @@ function vLock(){
   const c = lockCfg();
   if (!c) return `<div class="panel"><h3><span>🔒</span> App lock</h3>
     <p class="note" style="margin-top:0">Ask for a PIN whenever the app is opened, so nobody else can see or change your data. The PIN stays on this device only.</p>
-    <div class="field" style="min-width:0;margin-bottom:10px"><label>PIN length</label><select onchange="ui.lockLen=+this.value">${[4, 6].map(n => `<option value="${n}" ${(ui.lockLen || 4) === n ? 'selected' : ''}>${n} digits</option>`).join('')}</select></div>
+    <div class="field" style="min-width:0;margin-bottom:10px"><label>PIN length</label><select onchange="ui.lockLen=+this.value">${[4, 6].sort((a,b)=>String(a+' digits').localeCompare(String(b+' digits'))).map(n => `<option value="${n}" ${(ui.lockLen || 4) === n ? 'selected' : ''}>${n} digits</option>`).join('')}</select></div>
     <p style="margin:0"><button class="loadbtn" onclick="lockSetup(ui.lockLen||4)">🔒 Turn on app lock</button></p></div>`;
   return `<div class="panel"><h3><span>🔒</span> App lock <small>on</small></h3>
     <p class="note" style="margin-top:0">The app asks for your ${c.len}-digit PIN when it is opened, and again after you have been away from it for the time below. If you forget the PIN, the only way back in is to erase this device and restore from your backup.</p>
-    <div class="field" style="min-width:0;margin-bottom:10px"><label>Lock again</label><select onchange="lockDelay(+this.value)">${LOCK_DELAYS.map(([v, l]) => `<option value="${v}" ${c.delay === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
-    <div class="field" style="min-width:0;margin-bottom:10px"><label>PIN for data changes</label><select onchange="lockWriteDelay(+this.value)">${WRITE_UNLOCK_DELAYS.map(([v, l]) => `<option value="${v}" ${writeUnlockDelay() === v ? 'selected' : ''}>Ask once, then allow changes for ${l}</option>`).join('')}</select></div>
+    <div class="field" style="min-width:0;margin-bottom:10px"><label>Lock again</label><select onchange="lockDelay(+this.value)">${[...LOCK_DELAYS].sort((a,b)=>a[1].localeCompare(b[1])).map(([v, l]) => `<option value="${v}" ${c.delay === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+    <div class="field" style="min-width:0;margin-bottom:10px"><label>PIN for data changes</label><select onchange="lockWriteDelay(+this.value)">${[...WRITE_UNLOCK_DELAYS].sort((a,b)=>('Ask once, then allow changes for '+a[1]).localeCompare('Ask once, then allow changes for '+b[1])).map(([v, l]) => `<option value="${v}" ${writeUnlockDelay() === v ? 'selected' : ''}>Ask once, then allow changes for ${l}</option>`).join('')}</select></div>
     <p style="display:flex;gap:8px;flex-wrap:wrap;margin:0"><button class="loadbtn" onclick="lockShow()">🔒 Lock now</button><button class="loadbtn light" onclick="lockChange()">Change PIN</button><button class="loadbtn danger" onclick="lockRemove()">Turn off</button></p></div>`;
 }
 document.addEventListener('visibilitychange', () => {      // lock again when the app has been away long enough
@@ -1701,7 +1712,7 @@ function vSalary(){
       <td class="mono r ${r.incentive>0?'warn':''}">${r.incentive>0?money(r.incentive):'—'}</td><td class="mono r">${money(sGross(r))}</td><td class="mono r hide-sm">${money(r.proTax+r.pf)}</td><td class="mono r pos">${money(sInHand(r))}</td></tr>`; }).join('');
 
   return topbar('Salary Tracker', 'Update your current salary and watch your increments over time',
-    field('Financial year', `<select onchange="ui.salFy=this.value;render()">${fyOpts.map(f=>`<option value="${f}" ${f===ui.salFy?'selected':''}>FY ${f}</option>`).join('')}</select>`) +
+    field('Financial year', `<select onchange="ui.salFy=this.value;render()">${[...fyOpts].sort((a,b)=>('FY '+a).localeCompare('FY '+b)).map(f=>`<option value="${f}" ${f===ui.salFy?'selected':''}>FY ${f}</option>`).join('')}</select>`) +
     `<button class="loadbtn" onclick="salUpdateForm()">✎ Update current salary</button><button class="loadbtn light" onclick="salAddForm()">+ Add month</button>`) + salAutoBox() + notice + kpis + `
   <div class="grid2">
     ${salRevPanel()}
@@ -1728,8 +1739,8 @@ function salPreview(p){
   $(p+'_prev').innerHTML = txt;
 }
 function salFields(p, c, withBonus){
-  return SAL_FIELDS.map(([k,l]) => `<label>${l}</label><input id="${p}_${k}" type="number" inputmode="decimal" step="any" value="${c[k] || 0}" oninput="salPreview('${p}')">`).join('')
-    + (withBonus ? `<label>Bonus / one-off incentive received this month</label><input id="${p}_incentive" type="number" inputmode="decimal" step="any" value="${c.incentive || 0}" oninput="salPreview('${p}')">` : '')
+  return SAL_FIELDS.map(([k,l]) => `<label>${l}</label><input id="${p}_${k}" type="text" inputmode="decimal" inputmode="decimal" step="any" value="${c[k] || 0}" oninput="salPreview('${p}')">`).join('')
+    + (withBonus ? `<label>Bonus / one-off incentive received this month</label><input id="${p}_incentive" type="text" inputmode="decimal" inputmode="decimal" step="any" value="${c.incentive || 0}" oninput="salPreview('${p}')">` : '')
     + `<div class="data-status" id="${p}_prev" style="margin:14px 0 0"></div>`;
 }
 const SAL_BLANK = {basic:0,hra:0,conAll:0,medAll:0,spAll:0,advStat:0,internet:0,incentive:0,incentiveP:0,proTax:0,pf:0,medIns:0,gratuity:0};
@@ -1752,7 +1763,7 @@ function salAnnPreview(p){
 }
 function salAnnFields(p, c){
   const v = k => SAL_ANN_ONE[k] ? (c[k] || 0) : Math.round((c[k] || 0) * 12 * 100) / 100;
-  return SAL_ANN.map(([k,l]) => `<label>${l} <small style="color:var(--muted)">(per year)</small></label><input id="${p}_${k}" type="number" inputmode="decimal" step="any" value="${v(k)}" oninput="salAnnPreview('${p}')">`).join('')
+  return SAL_ANN.map(([k,l]) => `<label>${l} <small style="color:var(--muted)">(per year)</small></label><input id="${p}_${k}" type="text" inputmode="decimal" inputmode="decimal" step="any" value="${v(k)}" oninput="salAnnPreview('${p}')">`).join('')
     + `<div class="data-status" id="${p}_prev" style="margin:14px 0 0"></div>`;
 }
 
@@ -1873,7 +1884,7 @@ function vBudget(){   // one panel in Settings: budget tracker + the category li
   return `<div class="panel"><h3><span>🎯</span> Budget &amp; Categories <small>tap a category to edit its name, type or monthly budget</small><span class="grow"></span>
       <button class="loadbtn" style="min-height:30px;padding:4px 10px;text-transform:none;letter-spacing:0" onclick="catForm()">+ Add</button></h3>
     <div class="toolbar">${field('Year', `<select onchange="setY(this.value)">${opts(years(), ui.year)}</select>`)}
-      ${field('Month', `<select onchange="setM(this.value)">${MONTHS.map((mm,i)=>`<option value="${i+1}" ${i+1===ui.month?'selected':''}>${mm}</option>`).join('')}</select>`)}
+      ${field('Month', `<select onchange="setM(this.value)">${MONTHS.map((mm,i)=>({mm,i})).sort((a,b)=>a.mm.localeCompare(b.mm)).map(({mm,i})=>`<option value="${i+1}" ${i+1===ui.month?'selected':''}>${mm}</option>`).join('')}</select>`)}
       <button class="loadbtn light resetbtn" onclick="resetBudget()" title="Back to the current month and year">↺ Reset filters</button></div>
     <div class="kpi-row"><div class="kpi c-rate"><div class="lbl">Total Budget</div><div class="num">${money(tb)}</div></div>
       <div class="kpi ${ts>tb?'c-expense':'c-savings'}"><div class="lbl">Spent (budgeted)</div><div class="num">${money(ts)}</div></div>
@@ -1938,7 +1949,7 @@ function profileAsk(){
   sheet('Set up your profile', `<p class="note" style="margin-top:0">These show across the app. You can change them any time in Settings.</p>
     <div class="field" style="min-width:0;margin-bottom:10px"><label>Name</label><input id="o_name" value="${esc(s.name)}" placeholder="Your name"></div>
     <div class="toolbar" style="margin:0"><div class="field"><label>Currency symbol</label><input id="o_cur" value="${esc(s.currency || '₹')}"></div>
-    <div class="field"><label>Monthly income target</label><input id="o_tgt" type="number" inputmode="decimal" value="${s.incomeTarget || ''}" placeholder="0"></div></div>`,
+    <div class="field"><label>Monthly income target</label><input id="o_tgt" type="text" inputmode="decimal" inputmode="decimal" value="${s.incomeTarget || ''}" placeholder="0"></div></div>`,
     B('Skip','light','profileDone(false)') + B('Save &amp; continue','','profileDone(true)'));
 }
 const TAB_KEYS = ['showSalary', 'showCashflow', 'showCards'];
@@ -1992,7 +2003,7 @@ function vSettings(){
   <div class="panel"><h3><span>👤</span> User profile</h3>
     <div class="field" style="min-width:0;margin-bottom:10px"><label>Name</label><input id="s_name" value="${esc(s.name)}" placeholder="Your name" onchange="autoProfile()"></div>
     <div class="toolbar" style="margin:0 0 10px"><div class="field"><label>Currency symbol</label><input id="s_cur" value="${esc(s.currency)}" onchange="autoProfile()"></div>
-    <div class="field"><label>Monthly income target</label><input id="s_tgt" type="number" inputmode="decimal" value="${s.incomeTarget||''}" placeholder="0" onchange="autoProfile()"></div></div>
+    <div class="field"><label>Monthly income target</label><input id="s_tgt" type="text" inputmode="decimal" inputmode="decimal" value="${s.incomeTarget||''}" placeholder="0" onchange="autoProfile()"></div></div>
     <p><button class="loadbtn" onclick="saveProfile()">💾 Save profile</button></p></div>
   <div class="panel"><h3><span>🔍</span> Display size <small>make everything smaller or larger</small></h3>
     <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
@@ -2168,19 +2179,21 @@ function txForm(id, pre){
     <div id="row_cf"><label>Given or Received</label><select id="f_cft">${opts(['Given','Received'],t.cf||'Given')}</select>
       <label>Person</label>${customPickHtml('f_person','people',isCf?t.name:'')}</div>
     <div id="row_desc"><label>Description</label><input id="f_desc" value="${esc(isCf?'':t.description)}"></div>
-    <label>Amount</label><input id="f_amt" type="number" inputmode="decimal" step="any" value="${amt}">
+    <label>Amount</label><input id="f_amt" type="text" inputmode="text" step="any" placeholder="e.g. 120+80" value="${esc(t.amountExpression || amt)}"><small id="f_amt_preview" class="note" style="display:block;font-size:11px;margin-top:3px">Calculation result will appear here.</small>
     <div id="row_cat"><label>Category</label><select id="f_cat" onchange="catPick(this)"></select></div>
     <label>Payment mode</label>${customPickHtml('f_pay','payments',t.payment)}
     <label>Notes</label><input id="f_notes" value="${esc(t.notes)}">`,
     `${id?B('Delete','danger',`delTx(${id})`):''}${id?B('Copy','light',`copyForm('tx',[${id}])`):''}${B('Cancel','light','closeSheet()')}${B('Save','',`saveTx(${id||0})`)}`);
   refreshCats(isCf?'':t.category); cfToggle();
+  const amountField = $('f_amt'); if (amountField){ amountField.addEventListener('input', updateAmountPreview); updateAmountPreview(); }
 }
 function cfToggle(){   // Type = Cashflow: Given / Received + Person instead of Description and Category
   const cf = $('f_type').value === 'Cashflow'; $('row_cf').style.display = cf ? 'block' : 'none'; $('row_desc').style.display = cf ? 'none' : 'block'; $('row_cat').style.display = cf ? 'none' : 'block';
 }
 function refreshCats(sel){
   const type = $('f_type').value, names = catNames(type==='Income'?'Income':'Expense');
-  const keep = sel ?? $('f_cat').value;
+  const saving = names.find(n => n.trim().toLowerCase() === 'saving');
+  const keep = !ui.txEditId && type === 'Investment' && saving && (sel === undefined || sel === '') ? saving : (sel ?? $('f_cat').value);
   const list = names.includes(keep) || !keep ? names : [keep, ...names];
   $('f_cat').innerHTML = opts(['', ...list], keep) + '<option value="__new">+ Add new…</option><option value="__edit">✎ Edit list…</option>';
 }
@@ -2197,9 +2210,46 @@ function catQuickDel(name){const kind=$('f_type')?.value==='Income'?'Income':'Ex
 function catQuickEdit(old){const n=prompt('Edit category',old);if(n===null)return;const v=n.trim();if(!v)return toast('Category cannot be empty');const kind=$('f_type')?.value==='Income'?'Income':'Expense';if(S.categories.some(c=>c!==S.categories.find(x=>x.name===old)&&c.kind===kind&&c.name.toLowerCase()===v.toLowerCase()))return toast('Category already exists');const c=S.categories.find(x=>x.name===old&&x.kind===kind);if(c){S.transactions.forEach(t=>{if(t.category===old)t.category=v;});c.name=v;save();catListForm();}}
 function catListDone(){const c=ui.customReturn;ui.customReturn=null;if(!c)return;txRestore({...c.form,id:c.id});}
 
+// Safely evaluate basic arithmetic entered in the transaction amount field.
+function parseAmountExpression(input){
+  const src = String(input || '').replace(/\s+/g, '').replace(/×/g,'*').replace(/÷/g,'/').replace(/−/g,'-').replace(/\*\*/g,'^');
+  if (!src || src.length > 500) return NaN;
+  let i=0;
+  function expr(){
+    let v=term();
+    while(src[i]==='+' || src[i]==='-'){const op=src[i++], r=term(); v=op==='+'?v+r:v-r;}
+    return v;
+  }
+  function term(){
+    let v=unary();
+    while(src[i]==='*' || src[i]==='/'){const op=src[i++],r=unary(); if(op==='/' && r===0) throw Error('Division by zero'); v=op==='*'?v*r:v/r;}
+    return v;
+  }
+  function unary(){if(src[i]==='+'){i++;return unary();} if(src[i]==='-'){i++;return -unary();} return power();}
+  function power(){let v=primary(); if(src[i]==='^'){i++;v=Math.pow(v,unary());} return v;}
+  function primary(){
+    let v;
+    if(src[i]==='('){i++;v=expr();if(src[i++]!==')')throw Error('Missing parenthesis');}
+    else if(src[i]==='√'){i++;v=Math.sqrt(primary());}
+    else {const m=src.slice(i).match(/^(?:\d+(?:\.\d*)?|\.\d+)/);if(!m)throw Error('Invalid number');i+=m[0].length;v=Number(m[0]);}
+    if(src[i]==='%'){i++;v/=100;}
+    return v;
+  }
+  try{const result=expr();return i===src.length && Number.isFinite(result)?result:NaN;}catch(e){return NaN;}
+}
+function updateAmountPreview(){
+  const field = $('f_amt'), preview = $('f_amt_preview');
+  if (!field || !preview) return;
+  const raw = field.value.trim();
+  if (!raw){ preview.textContent = 'Calculation result will appear here.'; return; }
+  const result = parseAmountExpression(raw);
+  preview.textContent = Number.isFinite(result) ? raw + ' = ' + result.toLocaleString(undefined,{maximumFractionDigits:10}) : 'Enter a valid numeric calculation';
+}
 function saveTx(id){
-  const amount = parseFloat($('f_amt').value);
-  if (isNaN(amount)) return toast('Enter a valid amount');
+  const rawAmount = $('f_amt').value.trim();
+  const amount = parseAmountExpression(rawAmount);
+  const amountExpression = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(rawAmount) ? '' : rawAmount;
+  if (!Number.isFinite(amount)) return toast('Enter a valid calculation (check operators and division by zero)');
   const type = $('f_type').value, isCf = type === 'Cashflow'; let name = '';
   if (isCf){ name = $('f_person').value==='__new' ? val('f_person_new') : $('f_person').value; if (!name || name.startsWith('__')) return toast('Pick or enter a person'); }
   else if (!$('f_cat').value) return toast('Pick a category');
@@ -2208,9 +2258,9 @@ function saveTx(id){
   if (isCf){
     if(!customLists().people.some(x=>x.toLowerCase()===name.toLowerCase())) customLists().people.push(name);
     const rec = {date, name:canonName(name, S.lending), type:$('f_cft').value, amount, notes:val('f_notes'), payment:pay};
-    if (old) cfSet(old, rec); else cfAdd(rec);
+    const saved = old ? cfSet(old, rec) : cfAdd(rec); saved.amountExpression = amountExpression;
   } else {
-    const rec = {date, description:val('f_desc'), type, category:$('f_cat').value, amount, payment:pay, notes:val('f_notes')};
+    const rec = {date, description:val('f_desc'), type, category:$('f_cat').value, amount, amountExpression, payment:pay, notes:val('f_notes')};
     if (old){ delete old.cf; delete old.name; Object.assign(old, rec); } else S.transactions.push({id:S.nextId++, ...rec});
   }
   save(); closeSheet(); render(); toast(isCf ? 'Cashflow entry saved' : 'Transaction saved');
@@ -2222,7 +2272,7 @@ function catForm(name){
   sheet(name?'Edit category':'Add category', `
     <label>Name</label><input id="c_name" value="${esc(c.name)}" ${name?'disabled':''}>
     <label>Kind</label><select id="c_kind" onchange="$('c_rep').style.display = this.value === 'Expense' ? '' : 'none'">${opts(['Expense','Income'],c.kind)}</select>
-    <label>Monthly budget (expense only)</label><input id="c_bud" type="number" inputmode="decimal" value="${c.budget||''}">
+    <label>Monthly budget (expense only)</label><input id="c_bud" type="text" inputmode="decimal" inputmode="decimal" value="${c.budget||''}">
     <div id="c_rep" style="${c.kind === 'Expense' ? '' : 'display:none'}"><label style="display:flex;gap:8px;align-items:center;margin-top:12px;text-transform:none;letter-spacing:0;font-size:13px"><input id="c_mon" type="checkbox" style="width:auto;min-height:0" ${c.monthly ? 'checked' : ''}> Repeat every month</label>
       <p class="note" style="margin:4px 0 0">Each month an entry for this category, at the budget amount above, is added to the Inbox. Approve it there and it moves to Transactions. Needs a budget above 0.</p></div>`,
     `${name?`<button class="loadbtn danger" data-name="${esc(name)}" onclick="delCat(this.dataset.name)">Delete</button>`:''}${B('Cancel','light','closeSheet()')}<button class="loadbtn" data-name="${esc(name||'')}" onclick="saveCat(this.dataset.name)">Save</button>`);
@@ -3992,14 +4042,14 @@ function pCard(p){
       ${g('Type', `<select onchange="pSet('${p.id}','cfType',this.value)">${opts(['Given','Received'], p.cfType)}</select>`)}
       ${g('Date', `<input type="date" value="${esc(p.date)}" onchange="pSet('${p.id}','date',this.value)">`)}
       ${g('Person', `<select onchange="cfPerson('${p.id}',this)">${opts(['', ...(cfCur && !cfNames.includes(cfCur) ? [cfCur] : []), ...cfNames], cfCur)}<option value="__new">+ New person…</option></select><input id="cfn_${p.id}" placeholder="New person's name" style="display:none;margin-top:6px" onchange="pSet('${p.id}','cfName',this.value.trim())">`)}
-      ${g('Amount', `<input type="number" inputmode="decimal" step="any" value="${p.amount}" onchange="pSet('${p.id}','amount',this.value)">`)}
+      ${g('Amount', `<input type="text" inputmode="decimal" inputmode="decimal" step="any" value="${p.amount}" onchange="pSet('${p.id}','amount',this.value)">`)}
       ${catSel}
       <div class="pf pwide"><label>Notes</label><input value="${esc(p.notes)}" onchange="pSet('${p.id}','notes',this.value.trim())"></div>
     </div>` : `<div class="pgrid">
       ${g('Type', `<select onchange="pSet('${p.id}','type',this.value)">${opts(['Income','Expense','Investment'], p.type)}</select>`)}
       ${g('Date', `<input type="date" value="${esc(p.date)}" onchange="pSet('${p.id}','date',this.value)">`)}
       ${g('Description', `<input value="${esc(p.merchant)}" onchange="pSet('${p.id}','merchant',this.value.trim())">`)}
-      ${g('Amount', `<input type="number" inputmode="decimal" step="any" value="${p.amount}" onchange="pSet('${p.id}','amount',this.value)">`)}
+      ${g('Amount', `<input type="text" inputmode="decimal" inputmode="decimal" step="any" value="${p.amount}" onchange="pSet('${p.id}','amount',this.value)">`)}
       ${catSel}
       ${g('Payment mode', `<select onchange="pSet('${p.id}','payment',this.value)">${opts(PAY, p.payment)}</select>`)}
       <div class="pf pwide"><label>Notes</label><input value="${esc(p.notes)}" onchange="pSet('${p.id}','notes',this.value.trim())"></div>
@@ -4606,6 +4656,17 @@ nav .nav-profile .profile-icon svg{width:100%;height:100%;display:block}
     groups.forEach(function(g){ if (!g.parentNode || g.parentNode === sh) grid.appendChild(g); });   // anything unexpected is kept, never dropped
     sh.insertBefore(grid, acts);
   }
+  // Amount inputs accept numeric characters only. The transaction amount also accepts arithmetic operators.
+  document.addEventListener('input', function(ev){
+    var el = ev.target;
+    if (!el || !el.matches || !(/(?:^|_)(?:amt|amount)$/.test(el.id || '') || /p\.amount/.test(el.getAttribute('onchange') || ''))) return;
+    var allowed = el.id === 'f_amt' ? /[^0-9.+\-*\/( )\s%^×÷−√]/g : /[^0-9.]/g;
+    var clean = el.value.replace(allowed, '');
+    // Keep only the first decimal point in each numeric token.
+    if (el.id !== 'f_amt') clean = clean.replace(/(\..*)\./g, '$1');
+    if (clean !== el.value){ var pos = el.selectionStart; el.value = clean; try { el.setSelectionRange(Math.max(0,pos-(ev.target.value.length-clean.length)), Math.max(0,pos-(ev.target.value.length-clean.length))); } catch(e){} }
+    if (el.id === 'f_amt' && typeof updateAmountPreview === 'function') updateAmountPreview();
+  });
   new MutationObserver(enhance).observe(document.body, {childList:true});
 })();
 </script>
@@ -4860,7 +4921,7 @@ html{zoom:var(--ui-zoom,.95)}
 #ccSummary .kpi.c-expense,
 .kpi-row>.kpi.c-savings:first-child{
   grid-column:1/-1!important;order:-1;position:relative;overflow:hidden;
-  background:linear-gradient(135deg,#000048 0%,#12307F 58%,#2F7FC0 100%)!important;
+  background:linear-gradient(135deg,#293B73 0%,#3A5DA2 58%,#5299D0 100%)!important;
   border:0!important;border-radius:14px!important;padding:11px 16px 12px!important;
   box-shadow:0 10px 26px rgba(0,0,72,.22)!important}
 .kpi-row:has(>.kpi-wide)>.kpi.c-balance::after,#txSummary .kpi.c-savings::after,#cfSummary .kpi.c-rate::after,
@@ -4968,7 +5029,7 @@ html{zoom:var(--ui-zoom,.95)}
   }
   function wrap(name, fn){ var f = window[name]; if (typeof f !== 'function') return;
     window[name] = function(){ var r = f.apply(this, arguments); try { fn(); } catch(e){} return r; }; }
-  wrap('drawTxn', function(){ group('txBody', 'tx', ui.sort && ui.sort.key); });
+  wrap('drawTxn', function(){ group('txBody', 'tx', ui.txGroupDate === false ? null : (ui.sort && ui.sort.key)); });
   wrap('drawCc',  function(){ group('ccBody', 'cc', ui.ccsort && ui.ccsort.key); });
 
   /* ----- initial avatars for the people on the Cashflow tab ----- */
@@ -5068,6 +5129,47 @@ html{zoom:var(--ui-zoom,.95)}
 }
 @media (prefers-reduced-motion:reduce){body nav#tabs,body nav#tabs .nav-label{transition:none}}
 </style>
+<style>#txSummary .tx-cash-summary{grid-template-columns:repeat(3,minmax(0,1fr))!important}.toolbar select:disabled{opacity:.45;cursor:not-allowed}</style>
+<script id="fl-keyboard-dropdowns">
+(function(){
+ let active=null;
+ const norm=s=>String(s).trim().toLocaleLowerCase();
+ function close(focus){if(!active)return;const a=active;active=null;a.panel.remove();a.select.removeAttribute('aria-expanded');if(focus&&a.select.isConnected)a.select.focus();}
+ function open(select, initial=''){
+  if(select.disabled||select.multiple||select.size>1)return;
+  close(false);
+  const panel=document.createElement('div');panel.className='fl-key-picker';
+  const search=document.createElement('input');search.type='search';search.placeholder='Type to find…';search.setAttribute('aria-label','Find dropdown option');
+  const list=document.createElement('div');list.setAttribute('role','listbox');panel.append(search,list);document.body.append(panel);
+  const a=active={select,panel,search,list,rows:[],index:0};select.setAttribute('aria-expanded','true');
+  function position(){const r=select.getBoundingClientRect();panel.style.width=Math.min(Math.max(r.width,220),innerWidth-16)+'px';panel.style.left=Math.max(8,Math.min(r.left,innerWidth-panel.offsetWidth-8))+'px';panel.style.top=Math.max(8, r.bottom+panel.offsetHeight+8>innerHeight? r.top-panel.offsetHeight-4:r.bottom+4)+'px';}
+  function highlight(i){if(!a.rows.length)return;a.index=Math.max(0,Math.min(i,a.rows.length-1));a.rows.forEach((r,j)=>r.el.setAttribute('aria-selected',String(j===a.index)));a.rows[a.index].el.scrollIntoView({block:'nearest'});}
+  function choose(i){const row=a.rows[i];if(!row||select.disabled||!select.isConnected)return close(false);const old=select.selectedIndex;select.selectedIndex=row.option.index;close(true);if(old!==select.selectedIndex){select.dispatchEvent(new Event('input',{bubbles:true}));select.dispatchEvent(new Event('change',{bubbles:true}));}}
+  function draw(){list.replaceChildren();a.rows=[];const q=norm(search.value);Array.from(select.options).forEach(option=>{if(option.disabled||option.hidden||option.parentElement.disabled||!norm(option.label).includes(q))return;const el=document.createElement('div');el.setAttribute('role','option');el.textContent=option.label;const i=a.rows.length;a.rows.push({el,option});el.addEventListener('pointerdown',e=>e.preventDefault());el.addEventListener('click',()=>choose(i));list.append(el);});if(!a.rows.length){list.textContent='No matching options';}else{const selected=a.rows.findIndex(r=>r.option.selected);highlight(q?0:Math.max(0,selected));}position();}
+  search.addEventListener('input',draw);search.addEventListener('keydown',e=>{if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();highlight(a.index+(e.key==='ArrowDown'?1:-1));}else if(e.key==='Enter'){e.preventDefault();choose(a.index);}else if(e.key==='Escape'){e.preventDefault();e.stopPropagation();close(true);}else if(e.key==='Tab'){close(true);}});
+  search.value=initial;draw();search.focus({preventScroll:true});
+ }
+ document.addEventListener('pointerdown',e=>{if(active&&!active.panel.contains(e.target))close(false);const s=e.target.closest('select');if(s&&!s.disabled&&!s.multiple&&s.size<=1&&e.button===0){e.preventDefault();open(s);}},true);
+ document.addEventListener('keydown',e=>{const s=e.target;if(s.tagName!=='SELECT'||s.disabled||s.multiple||s.size>1||e.ctrlKey||e.metaKey||e.altKey)return;if(['Enter',' ','ArrowDown','ArrowUp'].includes(e.key)||e.key.length===1){e.preventDefault();open(s,e.key.length===1&&e.key!==' '?e.key:'');}},true);
+ window.addEventListener('resize',()=>close(false));document.addEventListener('scroll',e=>{if(active&&!active.panel.contains(e.target))close(false);},true);
+ new MutationObserver(()=>{if(active&&(!active.select.isConnected||active.select.disabled))close(false);}).observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['disabled']});
+})();
+</script>
+<style id="fl-keyboard-dropdown-style">.fl-key-picker{position:fixed;z-index:1000000;background:var(--card,#fff);color:var(--ink-text,#18243b);border:1px solid var(--card-line,#dde5f0);border-radius:10px;padding:6px;box-shadow:0 8px 24px #18243b33;font:600 13px var(--sans, sans-serif)}.fl-key-picker input{width:100%;padding:9px;border:1px solid var(--card-line,#dde5f0);border-radius:6px;font:inherit;background:#fff;color:inherit}.fl-key-picker [role=listbox]{max-height:min(240px,35vh);overflow:auto;margin-top:5px}.fl-key-picker [role=option]{padding:9px;border-radius:5px;cursor:pointer}.fl-key-picker [role=option][aria-selected=true],.fl-key-picker [role=option]:hover{background:var(--brass-tint,#eaf5fc)}</style>
+<style id="light-blue-compact-nav">
+/* Slightly lighter navy, compact desktop navigation spacing. */
+:root{--ink:#293B73;--ink-2:#364C91}
+body nav#tabs{background-color:#293B73}
+body table th,body table.year th:first-child{background-color:#293B73}
+#txHead th.sorted,#ccHead th.sorted{background:#293B73!important;border-color:#293B73!important}
+.acct-hero{background:linear-gradient(135deg,#293B73,#3A5DA2)}
+@media(min-width:760px){
+ body nav#tabs{padding-left:7px!important;padding-right:7px!important}
+ body nav#tabs .nav-profile{padding-left:5px;padding-right:5px}
+ body .main,body nav#tabs:hover ~ .main,body nav#tabs:focus-within ~ .main{padding-left:14px}
+}
+</style>
+
 </body>
 </html>
 
