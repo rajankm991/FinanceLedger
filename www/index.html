@@ -1577,7 +1577,7 @@ document.addEventListener('change', e => {
 function lockForgot(){      // the lock cannot be opened without the PIN, so the only way out is to erase this device's data (backups and Google Drive are not touched)
   if (!confirm('Forgot your PIN?\n\nThe only way back in is to erase everything stored on this device and turn the lock off. Your Excel / JSON backups and your Google Drive copy are not touched.\n\nErase this device and continue?')) return;
   if (!confirm('Last check: all data on this device will be deleted.')) return;
-  clearTimeout(syncTimer); syncSet({on: false, rt: '', linked: 0, base: 0, dirty: false, err: '', email: '', gname: ''}); devTok = null; driveTok = null;
+  clearTimeout(syncTimer); syncSet({on: false, rt: '', linked: 0, base: 0, dirty: false, err: '', email: '', gname: ''}); devTok = null; clearDriveSession();
   try { localStorage.removeItem(AUTH_KEY); } catch(e){} authMem = null;
   S = seedState(); ui.salFy = null; ui.tab = 'home'; save(); lockSave(null); padClose(); render(); gateShow();
 }
@@ -1938,7 +1938,7 @@ async function logoutDo(){
     closeSheet(); toast('Saving to Drive…'); try { await syncRun(); } catch(e){}
     if (syncCfg().dirty && !confirm('Some recent changes could not be uploaded to Drive (offline?). Log out and clear anyway?')) return;
   }
-  clearTimeout(syncTimer); syncSet({on: false, rt: '', linked: 0, base: 0, dirty: false, err: '', email: '', gname: ''}); devTok = null; driveTok = null;
+  clearTimeout(syncTimer); syncSet({on: false, rt: '', linked: 0, base: 0, dirty: false, err: '', email: '', gname: ''}); devTok = null; clearDriveSession();
   try { localStorage.removeItem(AUTH_KEY); } catch(e){} authMem = null;
   S = seedState(); ui.salFy = null; save();
   closeSheet(); ui.tab = 'home'; render(); gateShow();
@@ -1983,7 +1983,7 @@ async function gateGoogle(){
     if (c.gname && !S.settings.name){ S.settings.name = c.gname; save(); }
     gateHide(); render(); profileAsk();
   } else {
-    syncSet({on: false, rt: '', linked: 0, base: 0, dirty: false, err: '', email: ''}); devTok = null; driveTok = null;
+    syncSet({on: false, rt: '', linked: 0, base: 0, dirty: false, err: '', email: ''}); devTok = null; clearDriveSession();
     if (b){ b.disabled = false; b.textContent = 'Sign in with Google'; }
   }
 }
@@ -2973,6 +2973,10 @@ const driveCfg = () => { try { return JSON.parse(localStorage.getItem('rfm_drive
 const driveSet = o => { try { localStorage.setItem('rfm_drive', JSON.stringify({...driveCfg(), ...o})); } catch(e){} };
 const webClientId = () => GOOGLE.webClientId || driveCfg().clientId || '';
 const driveApiOK = () => !!webClientId() && /^https?:$/.test(location.protocol) && !isNative();
+const DRIVE_SESSION_KEY = 'rfm_drive_session';
+function clearDriveSession(){ driveTok = null; try { sessionStorage.removeItem(DRIVE_SESSION_KEY); } catch(_){} }
+function restoreDriveSession(){ try { const t = JSON.parse(sessionStorage.getItem(DRIVE_SESSION_KEY) || 'null'); if (t && t.client === webClientId() && t.exp > Date.now() + 60000 && syncOn()) return t; sessionStorage.removeItem(DRIVE_SESSION_KEY); } catch(_){} return null; }
+function rememberDriveSession(){ try { if (syncOn() && driveTok) sessionStorage.setItem(DRIVE_SESSION_KEY, JSON.stringify({...driveTok, client:webClientId()})); } catch(_){} }
 let driveTok = null, driveAsk = false;   // driveAsk: show Google's account picker on the next sign-in
 function loadGIS(){
   return new Promise((res, rej) => {
@@ -2982,18 +2986,19 @@ function loadGIS(){
   });
 }
 async function driveToken(){
+  if (!driveTok && !driveAsk) driveTok = restoreDriveSession();
   if (driveTok && driveTok.exp > Date.now() + 60000) return driveTok.value;
   await loadGIS();
   return new Promise((res, rej) => {
     const tc = google.accounts.oauth2.initTokenClient({ client_id: webClientId(), scope: 'https://www.googleapis.com/auth/drive.file',
-      callback: r => { if (r.error) return rej(new Error(r.error_description || r.error)); driveTok = {value: r.access_token, exp: Date.now() + (+r.expires_in || 3600) * 1000}; res(driveTok.value); },
+      callback: r => { if (r.error) return rej(new Error(r.error_description || r.error)); driveTok = {value: r.access_token, exp: Date.now() + (+r.expires_in || 3600) * 1000}; rememberDriveSession(); res(driveTok.value); },
       error_callback: e => rej(new Error('Sign-in was not completed (' + (e.type || 'cancelled') + ')')) });
     const pr = driveAsk ? 'select_account' : ''; driveAsk = false; tc.requestAccessToken({prompt: pr});
   });
 }
 async function gapi(url, opt, tok){
   const r = await fetch(url, {...(opt || {}), headers: {Authorization: 'Bearer ' + tok, ...((opt && opt.headers) || {})}});
-  if (!r.ok){ const e = new Error('Google Drive replied ' + r.status); e.status = r.status; try { e.detail = (await r.json()).error.message; } catch(_){} throw e; }
+  if (!r.ok){ if (r.status === 401 && driveTok && driveTok.value === tok) clearDriveSession(); const e = new Error('Google Drive replied ' + r.status); e.status = r.status; try { e.detail = (await r.json()).error.message; } catch(_){} throw e; }
   return r;
 }
 async function driveFolder(tok){
@@ -3130,8 +3135,17 @@ async function deviceSignIn(){
   }
   closeSheet(); throw new Error('The code expired. Try again.');
 }
+function reconnectMode(){ const m = syncCfg().reconnect; return ['smart','auto','manual'].includes(m) ? m : 'smart'; }
+function setReconnectMode(m){ if (!['smart','auto','manual'].includes(m)) return; syncSet({reconnect:m}); render(); }
 async function syncToken(interactive){
-  if (driveApiOK()) return driveToken();                       // web: Google sign-in popup
+  const mode = reconnectMode();
+  if (driveApiOK()) {
+    if (!driveTok && !driveAsk) driveTok = restoreDriveSession();
+    if (driveTok && driveTok.exp > Date.now() + 60000) return driveTok.value;
+    if (!interactive && mode !== 'auto') throw new Error('Google session expired or unavailable. Tap Sync now to reconnect.');
+    return driveToken();
+  }
+  if (!interactive && mode === 'manual' && !(devTok && devTok.exp > Date.now() + 60000)) throw new Error('Tap Sync now to reconnect to Google.');
   const {id, secret} = devCreds();
   if (!id || !secret) throw new Error('Google sign-in is not set up in this build yet (app owner: fill GOOGLE at the top of the sync code)');
   if (syncCfg().rt) return deviceRefresh();                    // Android / anywhere else: remembered sign-in
@@ -3198,10 +3212,10 @@ function syncMarkDirty(again){
 }
 function syncTurnOn(){
   if (!syncReady()) return toast('Google sign-in is not set up in this build yet');
-  driveTok = null; driveAsk = true;   // always let the person pick the Google account / Drive
+  clearDriveSession(); driveAsk = true;   // always let the person pick the Google account / Drive
   syncSet({on: true, linked: 0, base: 0, dirty: false, err: '', email: ''}); return syncRun({interactive: true});
 }
-function syncTurnOff(){ if (!confirm('Turn off Google Drive sync on this device? Your data stays here and in Drive; they just stop updating each other.')) return; clearTimeout(syncTimer); syncSet({on: false, rt: '', linked: 0, base: 0, dirty: false, err: '', email: ''}); devTok = null; driveTok = null; render(); toast('Sync turned off'); }
+function syncTurnOff(){ if (!confirm('Turn off Google Drive sync on this device? Your data stays here and in Drive; they just stop updating each other.')) return; clearTimeout(syncTimer); syncSet({on: false, rt: '', linked: 0, base: 0, dirty: false, err: '', email: ''}); devTok = null; clearDriveSession(); render(); toast('Sync turned off'); }
 function syncInit(){
   if (!syncOn()) return;
   setTimeout(() => syncRun(), 1200);
@@ -3222,6 +3236,11 @@ function vSync(){
   return `<div class="panel"><h3><span>🔄</span> Google Drive sync <small>same data on web and Android</small></h3>
     <p class="note" style="margin-top:0">Keeps one copy of your ledger in your own Google Drive (the file Finance_Ledger_Sync.json in My Drive; please do not rename or delete it). Open the web app or the Android app and you see the same transactions. Changes upload a few seconds after you save, and the latest is fetched when the app opens.</p>
     <p style="display:flex;gap:8px;flex-wrap:wrap">${on ? `<button class="loadbtn" onclick="syncRun({interactive:true})">🔄 Sync now</button><button class="loadbtn light" onclick="syncTurnOff()">Turn off</button>` : `<button class="loadbtn" onclick="syncTurnOn()">☁ Sign in with Google</button>`}</p>
+    <label style="display:block;margin:10px 0 4px">Google reconnection mode</label>
+    <select id="google_reconnect_mode" aria-label="Google reconnection mode" onchange="setReconnectMode(this.value)">
+      ${[['smart','Smart reconnect (Recommended)'],['auto','Automatic reconnect'],['manual','Manual reconnect']].map(([v,n])=>`<option value="${v}" ${reconnectMode()===v?'selected':''}>${n}</option>`).join('')}
+    </select>
+    <p class="note">${reconnectMode()==='smart'?'Reuse valid web sessions and renew Android sessions without automatic web login popups. Tap Sync now if web sign-in is needed.':reconnectMode()==='auto'?'Try to reconnect automatically when required. Your browser may show or block a Google popup.':'Keep syncing while connected; reconnect only by tapping Sync now.'}</p>
     <p class="note" style="margin:0">${syncStatus()}</p></div>`;
 }
 
@@ -5154,8 +5173,8 @@ html{zoom:var(--ui-zoom,.95)}
   search.addEventListener('input',draw);search.addEventListener('keydown',e=>{if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();highlight(a.index+(e.key==='ArrowDown'?1:-1));}else if(e.key==='Enter'){e.preventDefault();choose(a.index);}else if(e.key==='Escape'){e.preventDefault();e.stopPropagation();close(true);}else if(e.key==='Tab'){close(true);}});
   search.value=initial;draw();search.focus({preventScroll:true});
  }
- document.addEventListener('pointerdown',e=>{if(active&&!active.panel.contains(e.target))close(false);const s=e.target.closest('select');if(s&&s.id!=='c_day'&&!s.disabled&&!s.multiple&&s.size<=1&&e.button===0){e.preventDefault();open(s);}},true);
- document.addEventListener('keydown',e=>{const s=e.target;if(s.tagName!=='SELECT'||s.id==='c_day'||s.disabled||s.multiple||s.size>1||e.ctrlKey||e.metaKey||e.altKey)return;if(['Enter',' ','ArrowDown','ArrowUp'].includes(e.key)||e.key.length===1){e.preventDefault();open(s,e.key.length===1&&e.key!==' '?e.key:'');}},true);
+ document.addEventListener('pointerdown',e=>{if(active&&!active.panel.contains(e.target))close(false);const s=e.target.closest('select');if(s&&!['c_day','google_reconnect_mode'].includes(s.id)&&!s.disabled&&!s.multiple&&s.size<=1&&e.button===0){e.preventDefault();open(s);}},true);
+ document.addEventListener('keydown',e=>{const s=e.target;if(s.tagName!=='SELECT'||['c_day','google_reconnect_mode'].includes(s.id)||s.disabled||s.multiple||s.size>1||e.ctrlKey||e.metaKey||e.altKey)return;if(['Enter',' ','ArrowDown','ArrowUp'].includes(e.key)||e.key.length===1){e.preventDefault();open(s,e.key.length===1&&e.key!==' '?e.key:'');}},true);
  window.addEventListener('resize',()=>close(false));document.addEventListener('scroll',e=>{if(active&&!active.panel.contains(e.target))close(false);},true);
  new MutationObserver(()=>{if(active&&(!active.select.isConnected||active.select.disabled))close(false);}).observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['disabled']});
 })();
