@@ -5179,6 +5179,17 @@ body table th,body table.year th:first-child{background-color:#17265F}
 body nav#tabs button,body nav#tabs button.on,body nav#tabs button:hover,body nav#tabs button:focus-visible,body nav#tabs button .nav-label,body nav#tabs .profile-name{color:#fff!important}
 body nav#tabs button.on .nav-ic{background:#3E8FCD;color:#fff!important}
 </style>
+
+<style id="mobile-nav-no-white-hover">
+@media (max-width:759px), (hover:none) and (pointer:coarse){
+  body nav#tabs, body nav#tabs:hover, body nav#tabs:focus-within, body nav#tabs:active{background:#17265F!important;}
+  body nav#tabs button:not(.on), body nav#tabs button:not(.on):hover, body nav#tabs button:not(.on):active, body nav#tabs button:not(.on):focus{background:transparent!important;color:#fff!important;box-shadow:none!important;}
+  body nav#tabs button.on, body nav#tabs button.on:hover, body nav#tabs button.on:active, body nav#tabs button.on:focus{background:rgba(62,143,205,.22)!important;color:#fff!important;}
+  body nav#tabs button:not(.on) .nav-ic{background:transparent!important;color:#fff!important;}
+  body nav#tabs button.on .nav-ic{background:#3E8FCD!important;color:#fff!important;}
+  body nav#tabs button .nav-label{color:#fff!important;}
+}
+</style>
 </body>
 </html>
 
