@@ -578,7 +578,7 @@ function sanitize(d){
   if (!isObj(d)) return {data: null, dropped: 1};
   const out = {...d};
   out.settings = {...SEED.settings, ...(isObj(d.settings) ? d.settings : {})}; out.settings.currency = str(out.settings.currency) || '₹'; out.settings.name = str(out.settings.name); out.settings.incomeTarget = num(out.settings.incomeTarget) || 0;
-  if (Array.isArray(d.categories)){ out.categories = d.categories.filter(c => isObj(c) && str(c.name).trim()).map(c => ({...c, name: str(c.name), kind: c.kind === 'Income' ? 'Income' : 'Expense', budget: num(c.budget) || 0, monthly: c.kind !== 'Income' && c.monthly === true, monthlyLast: /^\d{4}-\d{2}$/.test(str(c.monthlyLast)) ? str(c.monthlyLast) : ''})); dropped += d.categories.length - out.categories.length; }
+  if (Array.isArray(d.categories)){ out.categories = d.categories.filter(c => isObj(c) && str(c.name).trim()).map(c => ({...c, name: str(c.name), kind: c.kind === 'Income' ? 'Income' : 'Expense', budget: num(c.budget) || 0, monthly: c.kind !== 'Income' && c.monthly === true, monthlyDay: Math.min(31, Math.max(1, Math.trunc(Number(c.monthlyDay)||1))), monthlyLast: /^\d{4}-\d{2}$/.test(str(c.monthlyLast)) ? str(c.monthlyLast) : ''})); dropped += d.categories.length - out.categories.length; }
   else { out.categories = JSON.parse(JSON.stringify(SEED.categories)); dropped++; }
   const DATE = /^\d{4}-\d{2}-\d{2}/;
   const list = (arr, ok, fix) => { if (!Array.isArray(arr)) return []; const r = arr.filter(x => isObj(x) && ok(x)).map(fix); dropped += arr.length - r.length; return r; };
@@ -1894,7 +1894,7 @@ function vBudget(){   // one panel in Settings: budget tracker + the category li
     const [label,col] = r.budget<=0 ? ['— Set budget','var(--muted)'] : used>1 ? ['⚠ Over budget','var(--red)'] : used>=.8 ? ['◉ Near limit','var(--brass)'] : ['✓ On track','var(--green)'];
     return `<div class="item" data-name="${esc(r.name)}" onclick="catForm(this.dataset.name)"><div class="rowline"><b>${esc(r.name)}</b><span style="color:${col};font-weight:700;font-size:12px">${label}</span></div>
     ${r.budget>0?`<div class="bar"><i style="width:${Math.min(100,used*100)}%;background:${col}"></i></div>`:''}
-    <div class="m">Budget ${money(r.budget)} · Spent ${money(r.spent)} · Left ${money(r.budget-r.spent)}${r.monthly ? ' · ↻ Repeats monthly' : ''}</div></div>`;
+    <div class="m">Budget ${money(r.budget)} · Spent ${money(r.spent)} · Left ${money(r.budget-r.spent)}${r.monthly ? ' · ↻ Repeats monthly on day ' + (r.monthlyDay || 1) : ''}</div></div>`;
   }).join('')}</div>
     ${inc.length ? `<div style="font-weight:700;font-size:12px;color:var(--muted);margin:14px 0 4px">Income categories</div>${inc.map(c => `<div class="item" data-name="${esc(c.name)}" onclick="catForm(this.dataset.name)"><div class="rowline"><b>${esc(c.name)}</b><span class="m">${c.kind}</span></div></div>`).join('')}` : ''}</div>`;
 }
@@ -2273,7 +2273,8 @@ function catForm(name){
     <label>Name</label><input id="c_name" value="${esc(c.name)}" ${name?'disabled':''}>
     <label>Kind</label><select id="c_kind" onchange="$('c_rep').style.display = this.value === 'Expense' ? '' : 'none'">${opts(['Expense','Income'],c.kind)}</select>
     <label>Monthly budget (expense only)</label><input id="c_bud" type="text" inputmode="decimal" inputmode="decimal" value="${c.budget||''}">
-    <div id="c_rep" style="${c.kind === 'Expense' ? '' : 'display:none'}"><label style="display:flex;gap:8px;align-items:center;margin-top:12px;text-transform:none;letter-spacing:0;font-size:13px"><input id="c_mon" type="checkbox" style="width:auto;min-height:0" ${c.monthly ? 'checked' : ''}> Repeat every month</label>
+    <div id="c_rep" style="${c.kind === 'Expense' ? '' : 'display:none'}"><label style="display:flex;gap:8px;align-items:center;margin-top:12px;text-transform:none;letter-spacing:0;font-size:13px"><input id="c_mon" type="checkbox" onchange="$('c_day_wrap').hidden=!this.checked" style="width:auto;min-height:0" ${c.monthly ? 'checked' : ''}> Repeat every month</label>
+      <div id="c_day_wrap" ${c.monthly ? '' : 'hidden'}><label for="c_day">Repeat on day of month</label><select id="c_day">${Array.from({length:31},(_,i)=>`<option value="${i+1}" ${i+1===(c.monthlyDay||1)?'selected':''}>${i+1}</option>`).join('')}</select><p class="note">If the month is shorter, its last day is used.</p></div>
       <p class="note" style="margin:4px 0 0">Each month an entry for this category, at the budget amount above, is added to the Inbox. Approve it there and it moves to Transactions. Needs a budget above 0.</p></div>`,
     `${name?`<button class="loadbtn danger" data-name="${esc(name)}" onclick="delCat(this.dataset.name)">Delete</button>`:''}${B('Cancel','light','closeSheet()')}<button class="loadbtn" data-name="${esc(name||'')}" onclick="saveCat(this.dataset.name)">Save</button>`);
 }
@@ -2282,8 +2283,9 @@ function saveCat(old){
   if (!old && S.categories.some(c=>c.name.toLowerCase()===name.toLowerCase())) return toast('That category already exists');
   const kind = $('c_kind').value, budget = kind==='Expense' ? (parseFloat($('c_bud').value)||0) : 0, monthly = kind === 'Expense' && $('c_mon').checked;
   if (monthly && !(budget > 0)) return toast('Set a monthly budget above 0 to repeat it every month');
+  const monthlyDay = Math.min(31, Math.max(1, Math.trunc(Number($('c_day').value)||1)));
   const was = old ? S.categories.find(c=>c.name===old) : null;
-  if (was) Object.assign(was, {kind, budget, monthly, monthlyLast: monthly ? (was.monthlyLast || '') : ''}); else S.categories.push({name, kind, budget, monthly, monthlyLast: ''});
+  if (was) Object.assign(was, {kind, budget, monthly, monthlyDay, monthlyLast: monthly ? (was.monthlyLast || '') : ''}); else S.categories.push({name, kind, budget, monthly, monthlyDay, monthlyLast: ''});
   const added = monthly ? recurSweep() : 0;
   if (!old) ui.catOpen = true;      // a new category: show the list so it can be seen
   save(); closeSheet(); render(); toast(added ? 'Category saved · ' + added + ' added to Inbox' : 'Category saved');
@@ -3549,7 +3551,7 @@ async function restoreFile(f){
     if (!confirm(msg)) return;
     const oldCats = S.categories || [];
     S = migrate(xApply(out)); ui.salFy = null;
-    S.categories.forEach(c => { const o = oldCats.find(x => x.name === c.name); if (c.monthly && o && o.monthlyLast) c.monthlyLast = o.monthlyLast; });   // Excel does not carry "last month added"
+    S.categories.forEach(c => { const o = oldCats.find(x => x.name === c.name); if (c.monthly && o){ if(o.monthlyLast) c.monthlyLast = o.monthlyLast; c.monthlyDay = o.monthlyDay || 1; } });   // Excel does not carry "last month added"
     recurSweep();
     let note = ''; if (pack){ const dr = xTrimPack(pack); xKeepExtra(pack); note = ' · ' + pack.sheets.length + ' other sheet' + (pack.sheets.length === 1 ? '' : 's') + ' kept' + (dr ? ' (large pictures skipped)' : ''); }
     save(); render(); toast('Imported from Excel' + note);
@@ -3612,20 +3614,23 @@ function nGuessCat(merchant, type){
 /* ---------- monthly categories: each month an item per category lands in the Inbox, ready to approve ---------- */
 const ymAdd = (ym, k) => { let y = +ym.slice(0,4), m = +ym.slice(5,7) - 1 + k; y += Math.floor(m / 12); m = ((m % 12) + 12) % 12; return y + '-' + String(m + 1).padStart(2, '0'); };
 function recurSweep(){   // returns how many items were added; the caller saves
-  const now = today().slice(0,7); let n = 0;
+  const currentDate = today(), now = currentDate.slice(0,7); let n = 0;
   S.categories.forEach(c => {
     if (c.kind !== 'Expense' || !c.monthly || !(c.budget > 0)) return;
     let start = c.monthlyLast ? ymAdd(c.monthlyLast, 1) : now;
     if (start < ymAdd(now, -11)) start = ymAdd(now, -11);               // after a long break only the last 12 months are caught up
     for (let ym = start; ym <= now; ym = ymAdd(ym, 1)){
+      const day = Math.min(Math.max(1, Math.trunc(Number(c.monthlyDay)||1)),31,new Date(+ym.slice(0,4),+ym.slice(5,7),0).getDate());
+      const due = ym + '-' + String(day).padStart(2,'0');
+      if (due > currentDate) break;
+      c.monthlyLast = ym;
       const key = c.name + '|' + ym;
       const done = S.pending.some(p => p.rec === key) || S.transactions.some(t => t.category === c.name && t.date.slice(0,7) === ym && /^Monthly/.test(t.notes || ''));
       if (done) continue;
-      S.pending.push({id:'p' + Date.now().toString(36) + Math.random().toString(36).slice(2,6), date: ym + '-01', amount: c.budget, merchant: c.name, type:'Expense', payment:'',
+      S.pending.push({id:'p' + Date.now().toString(36) + Math.random().toString(36).slice(2,6), date: due, amount: c.budget, merchant: c.name, type:'Expense', payment:'',
         category: c.name, notes: 'Monthly · ' + MONTHS[+ym.slice(5) - 1] + ' ' + ym.slice(0,4), raw:'', app:'Monthly', rcvd: Date.now() + n, rec: key});
       n++;
     }
-    c.monthlyLast = now;
   });
   return n;
 }
@@ -4921,7 +4926,7 @@ html{zoom:var(--ui-zoom,.95)}
 #ccSummary .kpi.c-expense,
 .kpi-row>.kpi.c-savings:first-child{
   grid-column:1/-1!important;order:-1;position:relative;overflow:hidden;
-  background:linear-gradient(135deg,#293B73 0%,#3A5DA2 58%,#5299D0 100%)!important;
+  background:linear-gradient(135deg,#17265F 0%,#284B91 58%,#408BC8 100%)!important;
   border:0!important;border-radius:14px!important;padding:11px 16px 12px!important;
   box-shadow:0 10px 26px rgba(0,0,72,.22)!important}
 .kpi-row:has(>.kpi-wide)>.kpi.c-balance::after,#txSummary .kpi.c-savings::after,#cfSummary .kpi.c-rate::after,
@@ -5149,8 +5154,8 @@ html{zoom:var(--ui-zoom,.95)}
   search.addEventListener('input',draw);search.addEventListener('keydown',e=>{if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();highlight(a.index+(e.key==='ArrowDown'?1:-1));}else if(e.key==='Enter'){e.preventDefault();choose(a.index);}else if(e.key==='Escape'){e.preventDefault();e.stopPropagation();close(true);}else if(e.key==='Tab'){close(true);}});
   search.value=initial;draw();search.focus({preventScroll:true});
  }
- document.addEventListener('pointerdown',e=>{if(active&&!active.panel.contains(e.target))close(false);const s=e.target.closest('select');if(s&&!s.disabled&&!s.multiple&&s.size<=1&&e.button===0){e.preventDefault();open(s);}},true);
- document.addEventListener('keydown',e=>{const s=e.target;if(s.tagName!=='SELECT'||s.disabled||s.multiple||s.size>1||e.ctrlKey||e.metaKey||e.altKey)return;if(['Enter',' ','ArrowDown','ArrowUp'].includes(e.key)||e.key.length===1){e.preventDefault();open(s,e.key.length===1&&e.key!==' '?e.key:'');}},true);
+ document.addEventListener('pointerdown',e=>{if(active&&!active.panel.contains(e.target))close(false);const s=e.target.closest('select');if(s&&s.id!=='c_day'&&!s.disabled&&!s.multiple&&s.size<=1&&e.button===0){e.preventDefault();open(s);}},true);
+ document.addEventListener('keydown',e=>{const s=e.target;if(s.tagName!=='SELECT'||s.id==='c_day'||s.disabled||s.multiple||s.size>1||e.ctrlKey||e.metaKey||e.altKey)return;if(['Enter',' ','ArrowDown','ArrowUp'].includes(e.key)||e.key.length===1){e.preventDefault();open(s,e.key.length===1&&e.key!==' '?e.key:'');}},true);
  window.addEventListener('resize',()=>close(false));document.addEventListener('scroll',e=>{if(active&&!active.panel.contains(e.target))close(false);},true);
  new MutationObserver(()=>{if(active&&(!active.select.isConnected||active.select.disabled))close(false);}).observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['disabled']});
 })();
@@ -5158,11 +5163,11 @@ html{zoom:var(--ui-zoom,.95)}
 <style id="fl-keyboard-dropdown-style">.fl-key-picker{position:fixed;z-index:1000000;background:var(--card,#fff);color:var(--ink-text,#18243b);border:1px solid var(--card-line,#dde5f0);border-radius:10px;padding:6px;box-shadow:0 8px 24px #18243b33;font:600 13px var(--sans, sans-serif)}.fl-key-picker input{width:100%;padding:9px;border:1px solid var(--card-line,#dde5f0);border-radius:6px;font:inherit;background:#fff;color:inherit}.fl-key-picker [role=listbox]{max-height:min(240px,35vh);overflow:auto;margin-top:5px}.fl-key-picker [role=option]{padding:9px;border-radius:5px;cursor:pointer}.fl-key-picker [role=option][aria-selected=true],.fl-key-picker [role=option]:hover{background:var(--brass-tint,#eaf5fc)}</style>
 <style id="light-blue-compact-nav">
 /* Slightly lighter navy, compact desktop navigation spacing. */
-:root{--ink:#293B73;--ink-2:#364C91}
-body nav#tabs{background-color:#293B73}
-body table th,body table.year th:first-child{background-color:#293B73}
-#txHead th.sorted,#ccHead th.sorted{background:#293B73!important;border-color:#293B73!important}
-.acct-hero{background:linear-gradient(135deg,#293B73,#3A5DA2)}
+:root{--ink:#17265F;--ink-2:#263B80}
+body nav#tabs{background-color:#17265F}
+body table th,body table.year th:first-child{background-color:#17265F}
+#txHead th.sorted,#ccHead th.sorted{background:#17265F!important;border-color:#17265F!important}
+.acct-hero{background:linear-gradient(135deg,#17265F,#284B91)}
 @media(min-width:760px){
  body nav#tabs{padding-left:7px!important;padding-right:7px!important}
  body nav#tabs .nav-profile{padding-left:5px;padding-right:5px}
@@ -5170,6 +5175,10 @@ body table th,body table.year th:first-child{background-color:#293B73}
 }
 </style>
 
+<style id="nav-white-text">
+body nav#tabs button,body nav#tabs button.on,body nav#tabs button:hover,body nav#tabs button:focus-visible,body nav#tabs button .nav-label,body nav#tabs .profile-name{color:#fff!important}
+body nav#tabs button.on .nav-ic{background:#3E8FCD;color:#fff!important}
+</style>
 </body>
 </html>
 
