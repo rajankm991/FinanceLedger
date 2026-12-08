@@ -4239,29 +4239,36 @@ function vInboxMerged(){
 
 /* ---------- bridge to the Android notification listener (Capacitor plugin 'NotifInbox') ---------- */
 const NI = () => { const c = window.Capacitor; if (!(c && c.isNativePlatform && c.isNativePlatform())) return null; try { return NI.p = NI.p || c.registerPlugin('NotifInbox'); } catch(e){ return null; } };
-let draining = false;
+let draining = false, niError = '', niUnparsed = 0, niImported = 0;
 async function drainNative(){
   const p = NI(); if (!p || draining) return;
   draining = true;
   try {
-    const r = await p.peek(), items = r.items || []; let n = 0;
-    items.forEach(i => { try { if (addPending(i)) n++; } catch(e){} });
-    // the phone's queue is emptied only after the Inbox has been saved, so a crash or a full disk cannot lose alerts
-    if (items.length && save() !== false) await p.ack({count: items.length});
+    const r = await p.peek(), items = r.items || []; let n = 0; const ids = [];
+    niUnparsed = 0; niError = '';
+    for (const i of items){
+      try {
+        if (!parseNotif([i.title,i.text].filter(Boolean).join(' - '), i.ts)){ niUnparsed++; continue; }
+        if (addPending(i)) n++;
+        if (i.id) ids.push(i.id);
+      } catch(e){ niError = 'Some alerts could not be imported.'; }
+    }
+    if (ids.length){ if (save() !== false) await p.ack({ids}); else niError = 'Storage save failed; alerts retained.'; }
+    niImported += n;
     if (n) pingInbox(n);
-  } catch(e){ /* plugin not installed (Lite build) */ }
-  finally { draining = false; }
+  } catch(e){ niError = 'Notification bridge unavailable or queue error.'; }
+  finally { draining = false; if (ui.tab === 'inbox') niRefresh(); }
 }
+async function niReconnect(){ try { await NI().reconnect(); } catch(e){ niError = 'Reconnect unavailable.'; } await drainNative(); }
 async function niRefresh(){
   const el = $('niStatus'); if (!el) return;
   const p = NI();
-  if (!p){ el.innerHTML = 'Automatic capture works only inside the Android app. You can still add payments from a bank statement below.'; return; }
+  if (!p){ el.textContent = 'Automatic capture works only inside the Android app. You can still add payments from a bank statement below.'; return; }
   try {
     const s = await p.status();
-    el.innerHTML = s.enabled
-      ? '<span class="pos"><b>On.</b></span> Payment notifications from your bank, UPI and card apps are being collected.'
-      : `<span class="neg"><b>Off.</b></span> Allow notification access so the app can see payment alerts. Only alerts from finance apps that mention an amount are kept; everything else is ignored.<p style="margin:8px 0 0">${B('Open notification access','','niOpen()')}</p>`;
-  } catch(e){ el.innerHTML = '<b>Lite build:</b> this version has no automatic capture, so Android installs it without the Play Protect block. Add payments from a bank statement below. For automatic capture install the Full build (see the README).'; }
+    const status = !s.enabled ? 'Off — permission not granted' : s.connected === true ? 'Connected' : 'Permission granted — listener not confirmed connected';
+    el.innerHTML = `<b>${status}</b><p>Seen: ${Number(s.seen)||0} · Captured: ${Number(s.captured)||0} · Filtered: ${Number(s.filtered)||0} · Native errors: ${Number(s.errors)||0}</p><p>Imported this session: ${niImported} · Awaiting parser support: ${niUnparsed}</p>${niError ? '<p class="neg">'+esc(niError)+'</p>' : ''}${B('Notification access','','niOpen()')} ${B('Reconnect','','niReconnect()')} ${B('Run diagnostics','','drainNative()')}`;
+  } catch(e){ el.textContent = 'Notification plugin unavailable. Use the Full Android build; if already installed, check the build and plugin registration.'; }
 }
 const niConsent = () => { try { return localStorage.getItem('rfm_notif_consent') === '1'; } catch(e){ return false; } };
 function niGo(){ const p = NI(); if (p) p.openSettings().catch(()=>{}); }
