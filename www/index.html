@@ -1950,8 +1950,8 @@ function vAccount(){
   const rows = a.mode === 'google'
     ? [['☁️', 'Signed in with Google', esc(a.email || c.email || 'Google account')], ['🔒', 'Kept in your Drive', "Your ledger is saved in this Google account's Drive. You stay signed in until you log out."]]
     : [['📱', 'Stored on this device only', 'Your data does not leave this phone' + (c.on && c.email ? ` (Drive backup is linked to <b>${esc(c.email)}</b>)` : '') + '.'], ['💾', 'Keep a backup', 'Export to Excel or JSON now and then. You stay in guest mode until you log out.']];
-  return `<div class="panel acct"><div class="acct-hero"><div class="acct-av">${av}</div>
-    <div class="acct-id"><div class="acct-name">${esc(pName || 'Your profile')}</div><span class="acct-chip">${a.mode === 'google' ? '✓ Google account' : 'Guest mode'}</span></div></div>
+  return `<div class="panel acct"><div class="acct-hero"><div class="acct-av">${esc(pLetter)}</div>
+    <div class="acct-id"><div class="acct-name">${esc(pName || 'Your profile')}</div><span class="acct-chip">${a.mode === 'google' ? '✓ Google account' : 'Guest mode'}</span>${a.email ? `<div class="acct-email">${esc(a.email)}</div>` : ''}</div></div>
     <div class="acct-body">${rows.map(r => `<div class="acct-row"><span class="acct-ic" aria-hidden="true">${r[0]}</span><div><b>${r[1]}</b><span>${r[2]}</span></div></div>`).join('')}
     ${vSync(true)}<button class="loadbtn danger acct-out" onclick="logoutAsk()">⎋ Log out</button></div></div>`;
 }
@@ -3323,6 +3323,7 @@ function updateGoogleNavLight(){
   const connected = !!(c.on && navigator.onLine !== false && !c.err && token && token.exp > Date.now() + 60000);
   const label = connected ? 'Google connected' : !c.on ? 'Google sync off' : navigator.onLine === false ? 'Google offline' : syncBusy ? 'Google connecting' : 'Google disconnected or reconnect needed';
   lights.forEach(el => { el.classList.toggle('connected', connected); el.title = label; el.setAttribute('aria-label', label); });
+  const accountLight = $('acct_connection'); if (accountLight) { accountLight.textContent = connected ? '● Connected' : !c.on ? '● Off' : '● Disconnected'; accountLight.classList.toggle('connected', connected); accountLight.title = label; }
   let state = 'unknown', symbol = '–', detail = 'Sync not verified';
   if (!c.on) detail = 'Sync off';
   else if (c.err) { state = 'error'; symbol = '!'; detail = 'Sync paused or failed'; }
@@ -3361,15 +3362,16 @@ function syncStatus(){
 }
 function vSync(embedded = false){
   const on = syncOn();
-  return `<div class="${embedded ? 'acct-sync' : 'panel'}"><h3><span>🔄</span> Google Drive sync <small>same data on web and Android</small></h3>
+  return `<div class="${embedded ? 'acct-sync' : 'panel'}"><h3 class="acct-sync-title"><span>☁</span> Google Drive Sync <span class="acct-connection" id="acct_connection" role="status">Checking…</span></h3>
     <p class="note" style="margin-top:0">Keeps one copy of your ledger in your own Google Drive (the file Finance_Ledger_Sync.json in My Drive; please do not rename or delete it). Open the web app or the Android app and you see the same transactions. Changes upload a few seconds after you save. Choose your data source at sign-in if a Drive ledger exists. Later sync runs do not open import prompts automatically; conflicting changes pause uploads until you tap Sync now.</p>
-    <p style="display:flex;gap:8px;flex-wrap:wrap">${on ? `<button class="loadbtn" onclick="syncRun({interactive:true})">🔄 Sync now</button><button class="loadbtn light" onclick="syncTurnOff()">Turn off</button>` : `<button class="loadbtn" onclick="syncTurnOn()">☁ Sign in with Google</button>`}</p>
+    <p class="note" id="drive_upload_status" role="status" style="margin:0">${syncStatus()}</p>
+    <p class="acct-sync-actions">${on ? `<button class="loadbtn" onclick="syncRun({interactive:true})">🔄 Sync now</button><button class="loadbtn light" onclick="syncTurnOff()">Turn off</button>` : `<button class="loadbtn" onclick="syncTurnOn()">☁ Sign in with Google</button>`}</p>
     <label style="display:block;margin:10px 0 4px">Google reconnection mode</label>
     <select id="google_reconnect_mode" aria-label="Google reconnection mode" onchange="setReconnectMode(this.value)">
       ${[['smart','Smart reconnect (Recommended)'],['auto','Automatic reconnect'],['manual','Manual reconnect']].map(([v,n])=>`<option value="${v}" ${reconnectMode()===v?'selected':''}>${n}</option>`).join('')}
     </select>
     <p class="note">${reconnectMode()==='smart'?'Reuse valid web sessions and renew Android sessions without automatic web login popups. Tap Sync now if web sign-in is needed.':reconnectMode()==='auto'?'Try to reconnect automatically when required. Your browser may show or block a Google popup.':'Keep syncing while connected; reconnect only by tapping Sync now.'}</p>
-    <p class="note" id="drive_upload_status" role="status" style="margin:0">${syncStatus()}</p></div>`;
+    </div>`;
 }
 
 /* ============ Import from Excel (reads .xlsx in the browser, no libraries) ============ */
@@ -5345,6 +5347,29 @@ body #view .dash-detail-switch button{display:flex;align-items:center;justify-co
 body #view .dash-detail-switch button[aria-pressed="true"]{background:#17265F!important;color:#fff!important;border-color:#17265F!important;}
 body #view .dash-detail-switch button:focus-visible{outline:2px solid #3E8FCD;outline-offset:2px;}
 .acct-sync{margin-top:14px;padding-top:12px;border-top:1px solid #E6EBF2;min-width:0;overflow-wrap:anywhere}.acct-sync select{width:100%;max-width:100%}.acct-sync h3{margin-top:0}
+</style>
+
+<style id="account-layout-preview">
+.grid2.set-cols>.panel.acct,.panel.acct{padding:16px!important;border-radius:18px;min-width:0}
+.panel.acct .acct-hero{border-radius:14px;background:#17265F;padding:18px;gap:14px;color:#fff}
+.panel.acct .acct-av{width:54px;height:54px;flex:0 0 54px;border-radius:12px;background:#fff;color:#17265F;display:flex;align-items:center;justify-content:center;font-size:29px;font-weight:800;box-shadow:none}
+.panel.acct .acct-name{white-space:normal;overflow-wrap:anywhere;color:#fff;font-size:21px}
+.panel.acct .acct-chip{background:none;border:0;padding:0;font-size:14px;font-weight:500;color:#fff}
+.panel.acct .acct-email{font-size:12px;color:#fff;overflow-wrap:anywhere;margin-top:4px}
+.panel.acct .acct-body{padding:0}
+.panel.acct .acct-row{padding:12px 0;align-items:center}
+.panel.acct .acct-ic{background:none}
+.panel.acct .acct-sync{border:0;margin-top:12px;padding-top:0}
+.panel.acct .acct-sync-title{display:flex;align-items:center;flex-wrap:wrap;gap:8px;font-size:16px}
+.panel.acct .acct-connection{margin-left:auto;font-size:12px;color:#b42318;font-weight:600;background:none;width:auto;height:auto;white-space:nowrap}
+.panel.acct .acct-connection.connected{color:#167344}
+.panel.acct #drive_upload_status{border:1px solid #dce2e9;border-radius:10px;padding:12px!important;background:#fff;line-height:1.65;overflow-wrap:anywhere}
+.panel.acct .acct-sync-actions{display:flex;gap:10px;margin:12px 0}
+.panel.acct .acct-sync-actions button{flex:1;min-width:0;min-height:44px;white-space:normal}
+.panel.acct #google_reconnect_mode{width:100%;min-height:44px;box-sizing:border-box;border:1px solid #dce2e9!important;border-radius:12px!important;background-color:#fff!important;color:#142b40!important;font:700 13px var(--sans);padding:10px 14px;box-shadow:0 2px 5px rgba(30,55,85,.05);appearance:auto;-webkit-appearance:menulist;cursor:pointer}
+.panel.acct #google_reconnect_mode:focus-visible{outline:2px solid #3566ae;outline-offset:2px}
+.panel.acct .acct-sync-actions{margin:12px 0}
+.panel.acct .acct-out{width:100%!important;margin-top:16px;min-height:46px;color:#a32626!important;background:#fff!important;border:1px solid #dce2e9!important}
 </style>
 </body>
 </html>
