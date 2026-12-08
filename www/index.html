@@ -435,6 +435,16 @@ table tr.current td{background:#EAF5FC}
 @media(min-width:1100px){}
 @media(prefers-reduced-motion:reduce){.kpi,.kpi:hover{transition:none!important;transform:none!important}}
 </style>
+
+<style>
+/* Salary financial year: reserve enough room for the complete native option. */
+.controls > .field:has(.salary-fy-select){min-width:160px;}
+.controls > .field:has(.salary-fy-select) label{white-space:nowrap;}
+@media (max-width:759px){
+  .controls > .field:has(.salary-fy-select){grid-column:1/-1;width:100%;min-width:0;box-sizing:border-box;}
+  .controls .salary-fy-select{width:100%;max-width:100%;}
+}
+</style>
 </head>
 <body>
 <div id="bootmsg" style="display:none;margin:16px;padding:14px 16px;border:2px solid #B23A48;border-radius:10px;background:#F6E4E6;color:#1B2333;font:14px/1.5 system-ui,sans-serif"></div>
@@ -884,7 +894,7 @@ function vHome(){
 
   return topbar('{n} Finance Dashboard', 'Smart insights into your money, at a glance',
     field('Year', `<select onchange="setY(this.value)">${opts(years(), y)}</select>`) +
-    field('Month', `<select onchange="setM(this.value)">${MONTHS.map((mm,i)=>({mm,i})).sort((a,b)=>a.mm.localeCompare(b.mm)).map(({mm,i})=>`<option value="${i+1}" ${i+1===m?'selected':''}>${mm}</option>`).join('')}</select>`) +
+    field('Month', `<select onchange="setM(this.value)">${MONTHS.map((mm,i)=>({mm,i})).map(({mm,i})=>`<option value="${i+1}" ${i+1===m?'selected':''}>${mm}</option>`).join('')}</select>`) +
     field('Last Updated', `<div class="val">${ld ? niceDate(ld) : '—'}</div>`) + ``) + `
   ${isEmpty() ? welcomeCard() : ''}
   ${storageOK ? '' : '<div class="data-status" style="background:var(--red-tint);color:var(--red);border-color:#E8C1C6"><b>Changes will not be saved.</b> This browser view blocks storage. Open the file in Chrome (long-press ▸ Open with ▸ Chrome) or host the app, then try again.</div>'}
@@ -988,7 +998,7 @@ function vLedger(){
   <div id="txSummary"></div>
   <div class="toolbar">
     ${field('Year', `<select onchange="ui.f.year=this.value;ui.limit=100;drawTxn()">${opts(['',...years()],ui.f.year).replace('>—<','>All<')}</select>`)}
-    ${field('Month', `<select onchange="ui.f.month=this.value;ui.limit=100;drawTxn()"><option value="">All</option>${MONTHS.map((mm,i)=>({mm,i})).sort((a,b)=>a.mm.localeCompare(b.mm)).map(({mm,i})=>`<option value="${i+1}" ${+ui.f.month===i+1?'selected':''}>${mm}</option>`).join('')}</select>`)}
+    ${field('Month', `<select onchange="ui.f.month=this.value;ui.limit=100;drawTxn()"><option value="">All</option>${MONTHS.map((mm,i)=>({mm,i})).map(({mm,i})=>`<option value="${i+1}" ${+ui.f.month===i+1?'selected':''}>${mm}</option>`).join('')}</select>`)}
     ${field('Type', `<select onchange="ui.f.type=this.value;ui.f.person='';ui.f.cat='';ui.limit=100;render()">${opts(['','Income','Expense','Investment','Cashflow'],ui.f.type).replace('>—<','>All<')}</select>`)}
     ${field('Person', `<select ${type && type!=='Cashflow'?'disabled':''} onchange="ui.f.person=this.value;ui.limit=100;drawTxn()">${opts(['',...people().map(p=>p.name).sort()],ui.f.person).replace('>—<','>All<')}</select>`)}
     ${field('Category', `<select ${type==='Cashflow'?'disabled':''} onchange="ui.f.cat=this.value;ui.limit=100;drawTxn()">${opts(['',...allCats],ui.f.cat).replace('>—<','>All<')}</select>`)}
@@ -1137,7 +1147,7 @@ function vCards(){
   <div id="ccSummary"></div>
   <div class="toolbar">
     ${field('Year', `<select onchange="ui.cc.year=this.value;ui.cclimit=100;drawCc()">${opts(['', ...ccYears()], f.year).replace('>—<', '>All<')}</select>`)}
-    ${field('Month', `<select onchange="ui.cc.month=this.value;ui.cclimit=100;drawCc()"><option value="">All</option>${MONTHS.map((mm, i) => ({mm,i})).sort((a,b)=>a.mm.localeCompare(b.mm)).map(({mm,i}) => `<option value="${i+1}" ${+f.month === i+1 ? 'selected' : ''}>${mm}</option>`).join('')}</select>`)}
+    ${field('Month', `<select onchange="ui.cc.month=this.value;ui.cclimit=100;drawCc()"><option value="">All</option>${MONTHS.map((mm, i) => ({mm,i})).map(({mm,i}) => `<option value="${i+1}" ${+f.month === i+1 ? 'selected' : ''}>${mm}</option>`).join('')}</select>`)}
     ${field('Card_Type', `<select onchange="ui.cc.card=this.value;ui.cclimit=100;drawCc()">${opts(['', ...new Set([...L.types, ...S.cards.map(c => c.cardType).filter(Boolean)])], f.card).replace('>—<', '>All<')}</select>`)}
     ${field('Added_Txn', `<select onchange="ui.cc.added=this.value;ui.cclimit=100;drawCc()">${opts(['', 'Yes', 'No'], f.added).replace('>—<', '>All<')}</select>`)}
     <div class="field wide"><label>Search (desc)</label><input type="search" value="${esc(f.q)}" placeholder="e.g. fuel, groceries, a shop…" oninput="ui.cc.q=this.value;ui.cclimit=100;drawCc()"></div>
@@ -1712,7 +1722,7 @@ function vSalary(){
       <td class="mono r ${r.incentive>0?'warn':''}">${r.incentive>0?money(r.incentive):'—'}</td><td class="mono r">${money(sGross(r))}</td><td class="mono r hide-sm">${money(r.proTax+r.pf)}</td><td class="mono r pos">${money(sInHand(r))}</td></tr>`; }).join('');
 
   return topbar('Salary Tracker', 'Update your current salary and watch your increments over time',
-    field('Financial year', `<select onchange="ui.salFy=this.value;render()">${[...fyOpts].sort((a,b)=>('FY '+a).localeCompare('FY '+b)).map(f=>`<option value="${f}" ${f===ui.salFy?'selected':''}>FY ${f}</option>`).join('')}</select>`) +
+    field('Financial year', `<select class="salary-fy-select" onchange="ui.salFy=this.value;render()">${[...fyOpts].sort((a,b)=>('FY '+a).localeCompare('FY '+b)).map(f=>`<option value="${f}" ${f===ui.salFy?'selected':''}>FY ${f}</option>`).join('')}</select>`) +
     `<button class="loadbtn" onclick="salUpdateForm()">✎ Update current salary</button><button class="loadbtn light" onclick="salAddForm()">+ Add month</button>`) + salAutoBox() + notice + kpis + `
   <div class="grid2">
     ${salRevPanel()}
@@ -1884,7 +1894,7 @@ function vBudget(){   // one panel in Settings: budget tracker + the category li
   return `<div class="panel"><h3><span>🎯</span> Budget &amp; Categories <small>tap a category to edit its name, type or monthly budget</small><span class="grow"></span>
       <button class="loadbtn" style="min-height:30px;padding:4px 10px;text-transform:none;letter-spacing:0" onclick="catForm()">+ Add</button></h3>
     <div class="toolbar">${field('Year', `<select onchange="setY(this.value)">${opts(years(), ui.year)}</select>`)}
-      ${field('Month', `<select onchange="setM(this.value)">${MONTHS.map((mm,i)=>({mm,i})).sort((a,b)=>a.mm.localeCompare(b.mm)).map(({mm,i})=>`<option value="${i+1}" ${i+1===ui.month?'selected':''}>${mm}</option>`).join('')}</select>`)}
+      ${field('Month', `<select onchange="setM(this.value)">${MONTHS.map((mm,i)=>({mm,i})).map(({mm,i})=>`<option value="${i+1}" ${i+1===ui.month?'selected':''}>${mm}</option>`).join('')}</select>`)}
       <button class="loadbtn light resetbtn" onclick="resetBudget()" title="Back to the current month and year">↺ Reset filters</button></div>
     <div class="kpi-row"><div class="kpi c-rate"><div class="lbl">Total Budget</div><div class="num">${money(tb)}</div></div>
       <div class="kpi ${ts>tb?'c-expense':'c-savings'}"><div class="lbl">Spent (budgeted)</div><div class="num">${money(ts)}</div></div>
