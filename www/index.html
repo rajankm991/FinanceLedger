@@ -445,6 +445,11 @@ table tr.current td{background:#EAF5FC}
   .controls .salary-fy-select{width:100%;max-width:100%;}
 }
 </style>
+<style>
+nav#tabs button .nav-ic{position:relative}
+nav#tabs .google-nav-light{position:absolute;top:1px;right:1px;width:9px;height:9px;box-sizing:content-box;border:2px solid #17265F;border-radius:50%;background:#ff5252;pointer-events:none;z-index:2}
+nav#tabs .google-nav-light.connected{background:#35e68a}
+</style>
 </head>
 <body>
 <div id="bootmsg" style="display:none;margin:16px;padding:14px 16px;border:2px solid #B23A48;border-radius:10px;background:#F6E4E6;color:#1B2333;font:14px/1.5 system-ui,sans-serif"></div>
@@ -795,7 +800,7 @@ function tabsHtml(){
   const profile = `<div class="nav-profile" title="${esc(profileName)}" onclick="go('settings')">
     <div class="profile-icon">${profileSvg(esc(profileLetter))}</div><span class="profile-name">${esc(profileName)}</span>
   </div>`;
-  return profile + TABS.filter(([k]) => (k !== 'lending' || cashflowOn()) && (k !== 'inbox' || cardsOn()) && (k !== 'salary' || salaryOn())).map(([k,l,ic]) => `<button class="${ui.tab===k?'on':''}" ${ui.tab===k?'aria-current="page"':''} onclick="go('${k}')"><span class="nav-ic" aria-hidden="true">${ic}</span><span class="nav-label">${l}</span>${k==='inbox' && S.pending.length ? `<span class="bdg">${S.pending.length}</span>` : ''}</button>`).join('');
+  return profile + TABS.filter(([k]) => (k !== 'lending' || cashflowOn()) && (k !== 'inbox' || cardsOn()) && (k !== 'salary' || salaryOn())).map(([k,l,ic]) => `<button class="${ui.tab===k?'on':''}" ${ui.tab===k?'aria-current="page"':''} onclick="go('${k}')"><span class="nav-ic" aria-hidden="true">${ic}${k==='settings' ? '<span class="google-nav-light" data-google-light role="img" aria-label="Google connection status"></span>' : ''}</span><span class="nav-label">${l}</span>${k==='inbox' && S.pending.length ? `<span class="bdg">${S.pending.length}</span>` : ''}</button>`).join('');
 }
 function render(){
   try { if (salSync().changed) save(); } catch(e){}
@@ -803,6 +808,7 @@ function render(){
   try {
     if ((ui.tab === 'lending' && !cashflowOn()) || ((ui.tab === 'inbox' || ui.tab === 'cards') && !cardsOn()) || (ui.tab === 'salary' && !salaryOn())) ui.tab = 'home';
     $('tabs').innerHTML = tabsHtml();
+    updateGoogleNavLight();
     $('fab').style.display = fabShown() ? 'block' : 'none';
     $('view').innerHTML = ({home:vHome, ledger:vLedger, inbox:vInboxMerged, lending:vLending, cards:vCards, salary:vSalary, settings:vSettings})[ui.tab]();
     const pendingBulkBar = document.getElementById('pendingBulkBar');
@@ -3234,6 +3240,20 @@ function syncInit(){
     else if (Date.now() - syncLastRun > 15000) syncRun(); });
   addEventListener('online', () => syncRun());
 }
+/* Read-only Google connection indicator; does not initiate authentication or sync. */
+function updateGoogleNavLight(){
+  const lights = document.querySelectorAll('[data-google-light]');
+  if (!lights.length) return;
+  const c = syncCfg();
+  const token = driveApiOK() ? (driveTok || (!driveAsk && restoreDriveSession())) : devTok;
+  const connected = !!(c.on && navigator.onLine !== false && !c.err && token && token.exp > Date.now() + 60000);
+  const label = connected ? 'Google connected' : !c.on ? 'Google sync off' : navigator.onLine === false ? 'Google offline' : syncBusy ? 'Google connecting' : 'Google disconnected or reconnect needed';
+  lights.forEach(el => { el.classList.toggle('connected', connected); el.title = label; el.setAttribute('aria-label', label); });
+}
+setInterval(updateGoogleNavLight, 1000);
+addEventListener('online', updateGoogleNavLight);
+addEventListener('offline', updateGoogleNavLight);
+document.addEventListener('visibilitychange', updateGoogleNavLight);
 function syncStatus(){
   const c = syncCfg(); if (!c.on) return 'Sync is off. Tap Sign in with Google, pick your account, and your ledger is stored in your own Drive. Sign in with the same account on your other device (web or Android) and both share one ledger.';
   let s = '<b class="pos">On.</b> ' + (c.email ? `Google account: <b>${esc(c.email)}</b>. ` : '');
