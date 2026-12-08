@@ -449,6 +449,10 @@ table tr.current td{background:#EAF5FC}
 nav#tabs button .nav-ic{position:relative}
 nav#tabs .google-nav-light{position:absolute;top:1px;right:1px;width:9px;height:9px;box-sizing:content-box;border:2px solid #17265F;border-radius:50%;background:#ff5252;pointer-events:none;z-index:2}
 nav#tabs .google-nav-light.connected{background:#35e68a}
+nav#tabs .google-nav-sync{position:absolute;bottom:-2px;right:-4px;width:14px;height:14px;display:grid;place-items:center;border:1px solid #17265F;border-radius:50%;background:#64748b;color:#fff;font: bold 10px/1 Arial,sans-serif;pointer-events:none;z-index:3}
+nav#tabs .google-nav-sync[data-state="done"]{background:#16803d}
+nav#tabs .google-nav-sync[data-state="pending"],nav#tabs .google-nav-sync[data-state="busy"]{background:#a65d00}
+nav#tabs .google-nav-sync[data-state="error"]{background:#c62828}
 </style>
 <style id="welcome-overlay-fix">
 #welcome_overlay{position:fixed;inset:0;z-index:950;display:flex;align-items:center;justify-content:center;background:rgba(12,25,44,.65);padding:calc(12px + var(--sat,0px)) 14px calc(12px + var(--sab,0px));box-sizing:border-box;overflow:auto;}
@@ -457,6 +461,12 @@ nav#tabs .google-nav-light.connected{background:#35e68a}
 #welcome_overlay .acts{display:flex;flex-wrap:wrap;gap:8px;position:static;margin-top:16px;}
 #welcome_overlay .acts button{flex:1 1 120px;min-height:44px;}
 body.welcome-open{overflow:hidden;}
+</style>
+<style>
+.dash-detail-switch{display:flex;gap:8px;margin:12px 0 16px;align-items:stretch}
+.dash-detail-switch button{flex:1;min-width:0;padding:12px 8px;border:1px solid #cbd5e1;border-radius:12px;background:#fff;color:var(--ink);font:inherit;font-size:13px;font-weight:700;cursor:pointer;line-height:1.3}
+.dash-detail-switch button[aria-pressed="true"]{background:var(--ink);color:#fff;border-color:var(--ink)}
+.dash-detail-switch button:focus-visible{outline:2px solid #4285b9;outline-offset:2px}
 </style>
 </head>
 <body>
@@ -526,7 +536,7 @@ function cfAdd(rec){   // new Cashflow entry = new row in Transactions
 }
 let S = load();
 const now = new Date();
-const ui = { tab:'home', year: now.getFullYear(), month: now.getMonth()+1,
+const ui = { txGroupDate:(()=>{try{return localStorage.getItem('rfm_tx_group_date')==='1';}catch(e){return false;}})(), tab:'home', year: now.getFullYear(), month: now.getMonth()+1,
   f:{year:String(now.getFullYear()),month:String(now.getMonth()+1),type:'',cat:'',q:'',person:''}, sort:{key:'date',dir:-1}, limit:100,
   cf:{name:'',type:'',q:''}, csort:{key:'date',dir:-1}, climit:100, salFy:null, cfPeopleSort:'abs',
   cc:{year:String(now.getFullYear()),month:String(now.getMonth()+1),card:'',added:'',q:''}, ccsort:{key:'date',dir:-1}, cclimit:100, ccMsgNewIds:[], pick:{tx:{},cf:{},cc:{}} };
@@ -808,7 +818,7 @@ function tabsHtml(){
   const profile = `<div class="nav-profile" title="${esc(profileName)}" onclick="go('settings')">
     <div class="profile-icon">${profileSvg(esc(profileLetter))}</div><span class="profile-name">${esc(profileName)}</span>
   </div>`;
-  return profile + TABS.filter(([k]) => (k !== 'lending' || cashflowOn()) && (k !== 'inbox' || cardsOn()) && (k !== 'salary' || salaryOn())).map(([k,l,ic]) => `<button class="${ui.tab===k?'on':''}" ${ui.tab===k?'aria-current="page"':''} onclick="go('${k}')"><span class="nav-ic" aria-hidden="true">${ic}${k==='settings' ? '<span class="google-nav-light" data-google-light role="img" aria-label="Google connection status"></span>' : ''}</span><span class="nav-label">${l}</span>${k==='inbox' && S.pending.length ? `<span class="bdg">${S.pending.length}</span>` : ''}</button>`).join('');
+  return profile + TABS.filter(([k]) => (k !== 'lending' || cashflowOn()) && (k !== 'inbox' || cardsOn()) && (k !== 'salary' || salaryOn())).map(([k,l,ic]) => `<button class="${ui.tab===k?'on':''}" ${ui.tab===k?'aria-current="page"':''} onclick="go('${k}')"><span class="nav-ic" aria-hidden="true">${ic}${k==='settings' ? '<span class="google-nav-light" data-google-light role="img" aria-label="Google connection status"></span><span class="google-nav-sync" data-google-sync data-state="unknown">–</span>' : ''}</span><span class="nav-label">${l}</span>${k==='inbox' && S.pending.length ? `<span class="bdg">${S.pending.length}</span>` : ''}</button>`).join('');
 }
 function render(){
   try { if (salSync().changed) save(); } catch(e){}
@@ -939,11 +949,26 @@ function vHome(){
       <div class="bar"><i style="width:${Math.min(100,M.income/tgt*100)}%;background:var(--brass)"></i></div></div>` : ''}
   </div>
 
+  <div class="dash-detail-switch" role="group" aria-label="Dashboard details">
+    <button type="button" aria-pressed="${ui.homeDetails==='tables'}" onclick="ui.homeDetails='tables';render()">Tabular Details</button>
+    <button type="button" aria-pressed="${ui.homeDetails!=='tables'}" onclick="ui.homeDetails='graphs';render()">Graphs &amp; Analytics</button>
+  </div>
+  ${ui.homeDetails==='tables' ? `
   <div class="panel"><h3><span>🗓️</span> Month-wise Summary <small>${y}</small></h3><div class="tscroll"><table class="year compact">
       <thead><tr><th>Month</th><th class="r">Income</th><th class="r">Expense</th><th class="r">Invest.</th><th class="r">Cashflow</th><th class="r">Balance</th><th class="r">Overall Balance</th></tr></thead><tbody>
       ${months.map((a,i)=>`<tr class="${i+1===m?'current':''}"><td>${MONTHS[i]}</td><td class="r">${money(a.income)}</td><td class="r">${money(a.expense)}</td><td class="r">${money(a.inv)}</td><td class="r">${money(a.cash)}</td><td class="r ${cls(a.net)}">${money(a.net)}</td><td class="r ${cls(cumM[i])}">${money(cumM[i])}</td></tr>`).join('')}
       </tbody></table></div></div>
 
+    <div class="panel"><h3><span>📅</span> Year-wise Summary</h3><div class="tscroll"><table class="year">
+      <thead><tr><th>Year</th><th class="r">Income</th><th class="r">Expense</th><th class="r">Invest.</th><th class="r">Cashflow</th><th class="r">Balance</th><th class="r">Overall Balance</th></tr></thead><tbody>
+      ${ys.slice().reverse().map((yy,i)=>{ const a = ann[ys.indexOf(yy)]; return `<tr class="${yy===y?'current':''}"><td>${yy}</td><td class="r">${money(a.income)}</td><td class="r">${money(a.expense)}</td><td class="r">${money(a.inv)}</td><td class="r">${money(a.cash)}</td><td class="r ${cls(a.net)}">${money(a.net)}</td><td class="r ${cls(cum[ys.indexOf(yy)])}">${money(cum[ys.indexOf(yy)])}</td></tr>`; }).join('')}
+      </tbody></table></div></div>
+  <div class="panel"><h3><span>🤝</span> Cashflow / Lending net · year-wise <small>given − received · Balance = Income − Expense − Investment − Cashflow</small></h3><div class="tscroll"><table class="year">
+      <thead><tr><th>Year</th><th class="r">Given</th><th class="r">Received</th><th class="r">Net (given − received)</th><th class="r">Running net</th></tr></thead><tbody>
+      ${ys.slice().reverse().map(yy => { const i = ys.indexOf(yy), a = ann[i]; return `<tr class="${yy===y?'current':''}"><td>${yy}</td><td class="r">${money(a.given)}</td><td class="r">${money(a.rcvd)}</td><td class="r"><b>${money(a.cash)}</b></td><td class="r">${money(cumC[i])}</td></tr>`; }).join('')}
+      </tbody></table></div></div>
+
+  ` : `
   <div class="grid2">
     <div class="panel"><h3><span>📊</span> Monthly Income vs Expenses + Balance</h3>
       ${chartSvg(MS, [{name:'Income',color:COL.income,data:months.map(x=>x.income)},{name:'Expenses',color:COL.expense,data:months.map(x=>x.expense)}],
@@ -952,14 +977,7 @@ function vHome(){
       ${catYRows.length ? chartSvg(catYRows.map(r=>r[0]), [{name:'Expense',color:COL.expense,data:catYRows.map(r=>r[1])}], [], {rot:1,h:250,label:'Expenses by category'}) : '<div class="empty">No expenses recorded for this year yet.</div>'}</div>
   </div>
 
-  <div class="grid2">
     <div class="panel"><h3><span>📦</span> Categories <small>all-time · net balance</small></h3>${hbarsNet(catARows)}</div>
-    <div class="panel"><h3><span>📅</span> Year-wise Summary</h3><div class="tscroll"><table class="year">
-      <thead><tr><th>Year</th><th class="r">Income</th><th class="r">Expense</th><th class="r">Invest.</th><th class="r">Cashflow</th><th class="r">Balance</th><th class="r">Overall Balance</th></tr></thead><tbody>
-      ${ys.slice().reverse().map((yy,i)=>{ const a = ann[ys.indexOf(yy)]; return `<tr class="${yy===y?'current':''}"><td>${yy}</td><td class="r">${money(a.income)}</td><td class="r">${money(a.expense)}</td><td class="r">${money(a.inv)}</td><td class="r">${money(a.cash)}</td><td class="r ${cls(a.net)}">${money(a.net)}</td><td class="r ${cls(cum[ys.indexOf(yy)])}">${money(cum[ys.indexOf(yy)])}</td></tr>`; }).join('')}
-      </tbody></table></div></div>
-  </div>
-
   <div class="panel"><h3><span>🧮</span> All years · overall balance <small>${firstD ? 'since ' + niceDate(firstD) + ', ' : ''}irrespective of the selected year</small></h3>
     <div class="kpi-row" style="margin:0">
       <div class="kpi c-income"><div class="lbl">Income</div><div class="num">${money(ALL.income)}</div></div>
@@ -977,11 +995,7 @@ function vHome(){
     ${chartSvg(ys.map(String), [{name:'Income',color:COL.income,data:ann.map(a=>a.income)},{name:'Expense',color:COL.expense,data:ann.map(a=>a.expense)},{name:'Investment',color:COL.invest,data:ann.map(a=>a.inv)}],
       [{name:'Balance',color:COL.savings,data:ann.map(a=>a.net)}], {h:170,label:'Annual trend'})}</div>
 
-  <div class="panel"><h3><span>🤝</span> Cashflow / Lending net · year-wise <small>given − received · Balance = Income − Expense − Investment − Cashflow</small></h3><div class="tscroll"><table class="year">
-      <thead><tr><th>Year</th><th class="r">Given</th><th class="r">Received</th><th class="r">Net (given − received)</th><th class="r">Running net</th></tr></thead><tbody>
-      ${ys.slice().reverse().map(yy => { const i = ys.indexOf(yy), a = ann[i]; return `<tr class="${yy===y?'current':''}"><td>${yy}</td><td class="r">${money(a.given)}</td><td class="r">${money(a.rcvd)}</td><td class="r"><b>${money(a.cash)}</b></td><td class="r">${money(cumC[i])}</td></tr>`; }).join('')}
-      </tbody></table></div></div>
-
+  `}
   <div class="footnote">Stored privately on this device · <b>Settings</b> has Excel export and import</div>`;
 }
 
@@ -1019,7 +1033,7 @@ function vLedger(){
     <div class="field wide"><label>Search (description)</label><input type="search" value="${esc(ui.f.q)}" placeholder="e.g. groceries, rent, a place or person…" oninput="ui.f.q=this.value;ui.limit=100;drawTxn()"></div>
     <button class="loadbtn light resetbtn" onclick="resetTx()" title="Tap: current month and year · double tap: clear all filters">↺ Reset filters</button>
   </div>
-  <div class="panel"><label style="display:flex;align-items:center;gap:8px;margin:0 0 10px;font-size:12px;font-weight:600;cursor:pointer"><input type="checkbox" id="txGroupDate" ${ui.txGroupDate!==false?'checked':''} onchange="ui.txGroupDate=this.checked;drawTxn()" style="width:16px;height:16px;margin:0;flex:none">Group transactions by date</label><div class="tscroll"><table><thead><tr id="txHead"></tr></thead><tbody id="txBody"></tbody></table></div>
+  <div class="panel"><label style="display:flex;align-items:center;gap:8px;margin:0 0 10px;font-size:12px;font-weight:600;cursor:pointer"><input type="checkbox" id="txGroupDate" ${ui.txGroupDate?'checked':''} onchange="ui.txGroupDate=this.checked;try{localStorage.setItem('rfm_tx_group_date',this.checked?'1':'0')}catch(e){}drawTxn()" style="width:16px;height:16px;margin:0;flex:none">Group transactions by date</label><div class="tscroll"><table><thead><tr id="txHead"></tr></thead><tbody id="txBody"></tbody></table></div>
     <div id="txMore" style="text-align:center;margin-top:10px"></div></div><div id="selBar"></div>`;
 }
 function sortHead(cols, st, fn){
@@ -1741,9 +1755,10 @@ function vSalary(){
   <div class="grid2">
     ${salRevPanel()}
     <div class="panel"><h3><span>🗂️</span> Financial years <small>totals of recorded months</small></h3>
-      <div class="tscroll"><table class="year"><thead><tr><th>FY</th><th class="r">Months</th><th class="r">Gross</th><th class="r hide-sm">Bonus</th><th class="r">In-hand</th><th class="r">Avg / mo</th></tr></thead><tbody>
-      ${fys.slice().reverse().map(a => `<tr class="${a.fy===ui.salFy?'current':''}"><td>${a.fy}</td><td class="r">${a.months}</td><td class="r">${money(a.gross)}</td><td class="r hide-sm">${money(a.bonus)}</td><td class="r">${money(a.inHand)}</td><td class="r">${money((a.inHand-a.bonus)/a.months)}</td></tr>`).join('')}
-      ${(S.salaryLegacy||[]).length ? `<tr><td>${S.salaryLegacy[0].fy}</td><td class="r">—</td><td class="r">${money(S.salaryLegacy.reduce((x,l)=>x+l.gross,0))}</td><td class="r hide-sm">—</td><td class="r">—</td><td class="r">—</td></tr>` : ''}
+      <div class="tscroll"><table class="year"><thead><tr><th>FY</th><th class="r">Months</th><th class="r">Gross</th><th class="r">Bonus</th><th class="r">In-hand</th><th class="r">Avg / mo</th></tr></thead><tbody>
+      ${fys.slice().reverse().map(a => `<tr class="${a.fy===ui.salFy?'current':''}"><td>${a.fy}</td><td class="r">${a.months}</td><td class="r">${money(a.gross)}</td><td class="r">${money(a.bonus)}</td><td class="r">${money(a.inHand)}</td><td class="r">${money((a.inHand-a.bonus)/a.months)}</td></tr>`).join('')}
+      ${(S.salaryLegacy||[]).length ? `<tr><td>${S.salaryLegacy[0].fy}</td><td class="r">—</td><td class="r">${money(S.salaryLegacy.reduce((x,l)=>x+l.gross,0))}</td><td class="r">—</td><td class="r">—</td><td class="r">—</td></tr>` : ''}
+      <tr style="font-weight:700;background:var(--brass-tint)"><td colspan="2">Total</td><td class="mono r">${fys.length||(S.salaryLegacy||[]).length?money(fys.reduce((sum,a)=>sum+a.gross,0)+(S.salaryLegacy||[]).reduce((sum,a)=>sum+a.gross,0)):'—'}</td><td class="mono r">${fys.length?money(fys.reduce((sum,a)=>sum+a.bonus,0)):'—'}</td><td class="mono r pos">${fys.length?money(fys.reduce((sum,a)=>sum+a.inHand,0)):'—'}</td><td class="r">—</td></tr>
       </tbody></table></div>
       ${(S.salaryLegacy||[]).length ? `<p class="note">${S.salaryLegacy[0].fy} was recorded as yearly totals only (${S.salaryLegacy.map(l=>esc(l.company)+' '+money(l.gross)).join(', ')}).</p>` : ''}</div>
   </div>
@@ -2119,7 +2134,7 @@ function vGuide(){
   <li>After linking, saved changes upload automatically after a few seconds when connected. Background sync does not open import selection dialogs. Offline changes stay on this device until sync can resume.</li>
   <li>If only the Drive copy is newer, it is downloaded automatically. If both copies have changes, upload pauses; tap <b>Sync now</b> to choose which copy to keep.</li>
   <li><b>Smart reconnect (Recommended)</b>: reuse valid web sessions and renew Android sessions when possible. Tap Sync now if web sign-in is required. <b>Automatic reconnect</b>: attempt reconnection automatically; a browser popup may appear or be blocked. <b>Manual reconnect</b>: sync while connected, and tap Sync now to reconnect.</li>
-  <li>The Settings navigation icon shows a green light when the session is considered connected, or red when disconnected, offline, expired, sync is off or an error is present. This is a session indicator, not proof that every change has uploaded.</li>
+  <li>The Settings navigation icon shows a green light when the session is considered connected, or red when disconnected, offline, expired, sync is off or an error is present. The adjacent sync badge shows ✓ for the last confirmed synchronized revision, ↑ for pending upload, ↻ during sync, ! for a paused or failed sync, and – when not verified or off. The connection light alone is not proof of upload. Open Google Drive sync in Settings for the upload receipt.</li>
   <li>Keep <b>Finance_Ledger_Sync.json</b> in My Drive without renaming or deleting it. <b>Turn off</b> stops sync without deleting either copy.</li></ul>
   <h4>9 · Mobile and desktop controls</h4>
   <ul><li>On Android and touch/mobile devices, use native dropdowns without the search keyboard. On desktop, searchable dropdowns support typing and keyboard navigation.</li>
@@ -3306,6 +3321,19 @@ function updateGoogleNavLight(){
   const connected = !!(c.on && navigator.onLine !== false && !c.err && token && token.exp > Date.now() + 60000);
   const label = connected ? 'Google connected' : !c.on ? 'Google sync off' : navigator.onLine === false ? 'Google offline' : syncBusy ? 'Google connecting' : 'Google disconnected or reconnect needed';
   lights.forEach(el => { el.classList.toggle('connected', connected); el.title = label; el.setAttribute('aria-label', label); });
+  let state = 'unknown', symbol = '–', detail = 'Sync not verified';
+  if (!c.on) detail = 'Sync off';
+  else if (c.err) { state = 'error'; symbol = '!'; detail = 'Sync paused or failed'; }
+  else if (syncBusy) { state = 'busy'; symbol = '↻'; detail = 'Sync in progress'; }
+  else if (c.dirty) { state = 'pending'; symbol = '↑'; detail = 'Pending upload'; }
+  else if (!c.linked) detail = 'Waiting for data selection';
+  else if (c.uploadReceipt && c.uploadReceipt.rev === c.base && c.verifiedAt) { state = 'done'; symbol = '✓'; detail = 'Latest local revision uploaded'; }
+  else if (c.verifiedAt) { state = 'done'; symbol = '✓'; detail = 'Last confirmed synchronized; no upload required'; }
+  if (navigator.onLine === false && c.on) detail += ' (offline)';
+  document.querySelectorAll('[data-google-sync]').forEach(el => {
+    el.dataset.state = state; el.textContent = symbol;
+    const btn = el.closest('button'); if (btn) { const text = 'Settings — ' + label + '; ' + detail; btn.title = text; btn.setAttribute('aria-label', text); }
+  });
 }
 setInterval(updateGoogleNavLight, 1000);
 addEventListener('online', updateGoogleNavLight);
@@ -5152,7 +5180,7 @@ html{zoom:var(--ui-zoom,.95)}
   }
   function wrap(name, fn){ var f = window[name]; if (typeof f !== 'function') return;
     window[name] = function(){ var r = f.apply(this, arguments); try { fn(); } catch(e){} return r; }; }
-  wrap('drawTxn', function(){ group('txBody', 'tx', ui.txGroupDate === false ? null : (ui.sort && ui.sort.key)); });
+  wrap('drawTxn', function(){ group('txBody', 'tx', ui.txGroupDate ? (ui.sort && ui.sort.key) : null); });
   wrap('drawCc',  function(){ group('ccBody', 'cc', ui.ccsort && ui.ccsort.key); });
 
   /* ----- initial avatars for the people on the Cashflow tab ----- */
@@ -5309,6 +5337,12 @@ body nav#tabs button.on .nav-ic{background:#3E8FCD;color:#fff!important}
   body nav#tabs button.on .nav-ic{background:#3E8FCD!important;color:#fff!important;}
   body nav#tabs button .nav-label{color:#fff!important;}
 }
+</style>
+<style id="dashboard-details-visibility-fix">
+body #view .dash-detail-switch{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;width:100%;box-sizing:border-box;margin:14px 0 16px;padding:0;}
+body #view .dash-detail-switch button{display:flex;align-items:center;justify-content:center;width:100%;min-width:0;min-height:48px;height:auto;box-sizing:border-box;padding:10px 6px!important;white-space:normal!important;text-align:center;font-size:13px!important;line-height:1.35;font-weight:700;background:#fff!important;color:#17265F!important;border:1px solid #cbd5e1!important;border-radius:10px;box-shadow:none!important;}
+body #view .dash-detail-switch button[aria-pressed="true"]{background:#17265F!important;color:#fff!important;border-color:#17265F!important;}
+body #view .dash-detail-switch button:focus-visible{outline:2px solid #3E8FCD;outline-offset:2px;}
 </style>
 </body>
 </html>
