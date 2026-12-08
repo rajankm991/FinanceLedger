@@ -968,16 +968,6 @@ function vHome(){
       ${ys.slice().reverse().map(yy => { const i = ys.indexOf(yy), a = ann[i]; return `<tr class="${yy===y?'current':''}"><td>${yy}</td><td class="r">${money(a.given)}</td><td class="r">${money(a.rcvd)}</td><td class="r"><b>${money(a.cash)}</b></td><td class="r">${money(cumC[i])}</td></tr>`; }).join('')}
       </tbody></table></div></div>
 
-  ` : `
-  <div class="grid2">
-    <div class="panel"><h3><span>📊</span> Monthly Income vs Expenses + Balance</h3>
-      ${chartSvg(MS, [{name:'Income',color:COL.income,data:months.map(x=>x.income)},{name:'Expenses',color:COL.expense,data:months.map(x=>x.expense)}],
-        [{name:'Investment',color:COL.invest,data:months.map(x=>x.inv)},{name:'Balance',color:COL.savings,data:months.map(x=>x.net)}], {label:'Monthly income, expenses, investment and balance'})}</div>
-    <div class="panel"><h3><span>🏆</span> Top Categories <small>${y} · expenses</small></h3>
-      ${catYRows.length ? chartSvg(catYRows.map(r=>r[0]), [{name:'Expense',color:COL.expense,data:catYRows.map(r=>r[1])}], [], {rot:1,h:250,label:'Expenses by category'}) : '<div class="empty">No expenses recorded for this year yet.</div>'}</div>
-  </div>
-
-    <div class="panel"><h3><span>📦</span> Categories <small>all-time · net balance</small></h3>${hbarsNet(catARows)}</div>
   <div class="panel"><h3><span>🧮</span> All years · overall balance <small>${firstD ? 'since ' + niceDate(firstD) + ', ' : ''}irrespective of the selected year</small></h3>
     <div class="kpi-row" style="margin:0">
       <div class="kpi c-income"><div class="lbl">Income</div><div class="num">${money(ALL.income)}</div></div>
@@ -991,6 +981,16 @@ function vHome(){
     </div>
   </div>
 
+  ` : `
+  <div class="grid2">
+    <div class="panel"><h3><span>📊</span> Monthly Income vs Expenses + Balance</h3>
+      ${chartSvg(MS, [{name:'Income',color:COL.income,data:months.map(x=>x.income)},{name:'Expenses',color:COL.expense,data:months.map(x=>x.expense)}],
+        [{name:'Investment',color:COL.invest,data:months.map(x=>x.inv)},{name:'Balance',color:COL.savings,data:months.map(x=>x.net)}], {label:'Monthly income, expenses, investment and balance'})}</div>
+    <div class="panel"><h3><span>🏆</span> Top Categories <small>${y} · expenses</small></h3>
+      ${catYRows.length ? chartSvg(catYRows.map(r=>r[0]), [{name:'Expense',color:COL.expense,data:catYRows.map(r=>r[1])}], [], {rot:1,h:250,label:'Expenses by category'}) : '<div class="empty">No expenses recorded for this year yet.</div>'}</div>
+  </div>
+
+    <div class="panel"><h3><span>📦</span> Categories <small>all-time · net balance</small></h3>${hbarsNet(catARows)}</div>
   <div class="panel"><h3><span>📈</span> Annual Income vs Expenses + Balance Trend</h3>
     ${chartSvg(ys.map(String), [{name:'Income',color:COL.income,data:ann.map(a=>a.income)},{name:'Expense',color:COL.expense,data:ann.map(a=>a.expense)},{name:'Investment',color:COL.invest,data:ann.map(a=>a.inv)}],
       [{name:'Balance',color:COL.savings,data:ann.map(a=>a.net)}], {h:170,label:'Annual trend'})}</div>
@@ -2118,7 +2118,7 @@ function vGuide(){
   <h4>3 · Transactions</h4>
   <ul><li>It opens on the current month. Group transactions by date is off by default; your choice is saved on this device. Use the filters and Search to see other months. Tap a row to edit or delete it. Tick rows to <b>Copy</b> them.</li></ul>
   <h4>4 · Dashboard and Cashflow</h4>
-  <ul><li><b>Dashboard</b>: just pick a Year and Month. It shows Income, Expense, Investment, Cashflow and Balance, your income target and monthly snapshot. Financial Summaries (default) shows monthly, yearly and Cashflow tables; Graphs &amp; Analytics shows charts and category analysis.</li>
+  <ul><li><b>Dashboard</b>: just pick a Year and Month. It shows Income, Expense, Investment, Cashflow and Balance, your income target and monthly snapshot. Financial Summaries (default) shows monthly, yearly and Cashflow tables, followed by All years · overall balance; Graphs &amp; Analytics shows charts and category analysis.</li>
   <li><b>Cashflow</b> tab: only who owes you and whom you owe. Tap a person to see their entries.</li></ul>
   <h4>5 · Inbox and Daily Card Exp</h4>
   <ul><li>Inbox items (payment notifications, an uploaded statement, monthly repeats) do not count until you tap <b>Approve ✓</b>. They go to Transactions. Category <b>Cashflow</b> asks for the Person and Given / Received. <b>Reject</b> throws the item away.</li>
