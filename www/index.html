@@ -3190,7 +3190,7 @@ async function syncApply(remote, tok){
 }
 function syncConflict(why){
   sheet('Which data should win?', `<p style="margin-top:0">${why}</p><p class="note">Nothing is deleted until you choose. Tip: export a JSON backup first if you are unsure.</p>`,
-    B('Later','light','closeSheet()') + B('Use Drive data','','closeSheet();syncRun({force:\'remote\',interactive:true})') + B('Keep this device','danger','closeSheet();syncRun({force:\'local\',interactive:true})'));
+    B('Later','light','closeSheet()') + B('Import from Google Drive','','closeSheet();syncRun({force:\'remote\',interactive:true})') + B('Continue with App Data','danger','closeSheet();syncRun({force:\'local\',interactive:true})'));
 }
 async function syncRun(o = {}){
   if (!syncOn() && !o.force && !o.first) return; if (syncBusy) return; syncBusy = true; syncLastRun = Date.now();
@@ -3201,8 +3201,14 @@ async function syncRun(o = {}){
     if (!remote) await up(1);
     else if (o.force === 'local') await up(remote.rev + 1);
     else if (o.force === 'remote') res = await syncApply(remote, tok);
-    else if (!c.linked) { if (isEmpty()) res = await syncApply(remote, tok); else { syncSet({err: ''}); syncConflict('Your Google Drive already has a ledger, and this device has data too. Which one should both devices use from now on?'); res = 'ask'; } }
-    else if (remote.rev > (c.base || 0)){ if (c.dirty){ syncConflict('This ledger was changed on another device, and this device has changes that are not uploaded yet.'); res = 'ask'; } else res = await syncApply(remote, tok); }
+    else if (!c.linked) {
+      if (o.interactive) { syncSet({err: ''}); syncConflict('Google Drive already contains a ledger. Choose Import from Google Drive or Continue with App Data. Continuing with app data replaces the Drive ledger.'); }
+      res = 'ask';
+    }
+    else if (remote.rev > (c.base || 0)){
+      if (c.dirty){ syncSet({err: 'Drive changed on another device. Upload paused to protect both copies. Tap Sync now to resolve.'}); if (o.interactive) syncConflict('Both this device and Google Drive have changes. Choose which copy to keep.'); res = 'ask'; }
+      else res = await syncApply(remote, tok);
+    }
     else if (c.dirty) await up(remote.rev + 1);
     else syncSet({err: '', last: new Date().toISOString()});
     const freshSignIn = !syncCfg().email;
@@ -3264,7 +3270,7 @@ function syncStatus(){
 function vSync(){
   const on = syncOn();
   return `<div class="panel"><h3><span>🔄</span> Google Drive sync <small>same data on web and Android</small></h3>
-    <p class="note" style="margin-top:0">Keeps one copy of your ledger in your own Google Drive (the file Finance_Ledger_Sync.json in My Drive; please do not rename or delete it). Open the web app or the Android app and you see the same transactions. Changes upload a few seconds after you save, and the latest is fetched when the app opens.</p>
+    <p class="note" style="margin-top:0">Keeps one copy of your ledger in your own Google Drive (the file Finance_Ledger_Sync.json in My Drive; please do not rename or delete it). Open the web app or the Android app and you see the same transactions. Changes upload a few seconds after you save. Choose your data source at sign-in if a Drive ledger exists. Later sync runs do not open import prompts automatically; conflicting changes pause uploads until you tap Sync now.</p>
     <p style="display:flex;gap:8px;flex-wrap:wrap">${on ? `<button class="loadbtn" onclick="syncRun({interactive:true})">🔄 Sync now</button><button class="loadbtn light" onclick="syncTurnOff()">Turn off</button>` : `<button class="loadbtn" onclick="syncTurnOn()">☁ Sign in with Google</button>`}</p>
     <label style="display:block;margin:10px 0 4px">Google reconnection mode</label>
     <select id="google_reconnect_mode" aria-label="Google reconnection mode" onchange="setReconnectMode(this.value)">
