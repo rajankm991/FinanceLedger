@@ -1953,7 +1953,7 @@ function vAccount(){
   return `<div class="panel acct"><div class="acct-hero"><div class="acct-av">${av}</div>
     <div class="acct-id"><div class="acct-name">${esc(pName || 'Your profile')}</div><span class="acct-chip">${a.mode === 'google' ? '✓ Google account' : 'Guest mode'}</span></div></div>
     <div class="acct-body">${rows.map(r => `<div class="acct-row"><span class="acct-ic" aria-hidden="true">${r[0]}</span><div><b>${r[1]}</b><span>${r[2]}</span></div></div>`).join('')}
-    <button class="loadbtn danger acct-out" onclick="logoutAsk()">⎋ Log out</button></div></div>`;
+    ${vSync(true)}<button class="loadbtn danger acct-out" onclick="logoutAsk()">⎋ Log out</button></div></div>`;
 }
 const WELCOME_KEY = 'rfm_welcome_seen_v2';
 let welcomeSeenMem = false;
@@ -2079,7 +2079,6 @@ function vSettings(){
     <p style="margin:10px 0 0"><button class="loadbtn light" onclick="uiZoomReset()">↺ Reset to default (95%)</button></p>
     <p class="note" style="margin:8px 0 0">Applies to the whole app, on the web and on the phone. Saved on this device.</p></div>
   ${vLock()}
-  ${vSync()}
   <div class="panel"><h3 role="button" tabindex="0" aria-expanded="${tabsOpen()}" style="cursor:pointer" onclick="toggleTabsPanel()" onkeydown="if(event.key===&quot;Enter&quot;||event.key===&quot; &quot;){event.preventDefault();toggleTabsPanel()}"><span>🧭</span> Tabs <small>switch on only what you use</small> <span aria-hidden="true" style="margin-left:auto;font-size:20px;line-height:1;transition:transform .2s;${tabsOpen() ? 'transform:rotate(180deg)' : ''}">▾</span></h3>${tabsOpen() ? `
     <p style="margin:2px 0 4px"><button class="loadbtn light" onclick="setTabsAll(${!(salaryOn() && cashflowOn() && cardsOn())})">${salaryOn() && cashflowOn() && cardsOn() ? '☐ Clear all' : '☑ Select all'}</button></p>
     <label style="display:flex;align-items:center;gap:10px;cursor:pointer;margin:6px 0;font-weight:600"><input type="checkbox" ${salaryOn() ? 'checked' : ''} onchange="setTabOn('showSalary',this.checked)" style="width:18px;height:18px;margin:0;flex:none"> Salary tab</label>
@@ -3360,9 +3359,9 @@ function syncStatus(){
   if (c.verifiedAt) out += `<br>Last confirmed sync: ${esc(new Date(c.verifiedAt).toLocaleString())}`;
   return out;
 }
-function vSync(){
+function vSync(embedded = false){
   const on = syncOn();
-  return `<div class="panel"><h3><span>🔄</span> Google Drive sync <small>same data on web and Android</small></h3>
+  return `<div class="${embedded ? 'acct-sync' : 'panel'}"><h3><span>🔄</span> Google Drive sync <small>same data on web and Android</small></h3>
     <p class="note" style="margin-top:0">Keeps one copy of your ledger in your own Google Drive (the file Finance_Ledger_Sync.json in My Drive; please do not rename or delete it). Open the web app or the Android app and you see the same transactions. Changes upload a few seconds after you save. Choose your data source at sign-in if a Drive ledger exists. Later sync runs do not open import prompts automatically; conflicting changes pause uploads until you tap Sync now.</p>
     <p style="display:flex;gap:8px;flex-wrap:wrap">${on ? `<button class="loadbtn" onclick="syncRun({interactive:true})">🔄 Sync now</button><button class="loadbtn light" onclick="syncTurnOff()">Turn off</button>` : `<button class="loadbtn" onclick="syncTurnOn()">☁ Sign in with Google</button>`}</p>
     <label style="display:block;margin:10px 0 4px">Google reconnection mode</label>
@@ -5345,6 +5344,7 @@ body #view .dash-detail-switch{display:grid;grid-template-columns:repeat(2,minma
 body #view .dash-detail-switch button{display:flex;align-items:center;justify-content:center;width:100%;min-width:0;min-height:48px;height:auto;box-sizing:border-box;padding:10px 6px!important;white-space:normal!important;text-align:center;font-size:13px!important;line-height:1.35;font-weight:700;background:#fff!important;color:#17265F!important;border:1px solid #cbd5e1!important;border-radius:10px;box-shadow:none!important;}
 body #view .dash-detail-switch button[aria-pressed="true"]{background:#17265F!important;color:#fff!important;border-color:#17265F!important;}
 body #view .dash-detail-switch button:focus-visible{outline:2px solid #3E8FCD;outline-offset:2px;}
+.acct-sync{margin-top:14px;padding-top:12px;border-top:1px solid #E6EBF2;min-width:0;overflow-wrap:anywhere}.acct-sync select{width:100%;max-width:100%}.acct-sync h3{margin-top:0}
 </style>
 </body>
 </html>
