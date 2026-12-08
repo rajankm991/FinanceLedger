@@ -20,6 +20,7 @@ import org.json.JSONObject;
  */
 public class NotifListener extends NotificationListenerService {
 
+    public static volatile boolean connected = false;
     private static final Map<String, String> WATCHED = new HashMap<>();
 
     static {
@@ -80,7 +81,9 @@ public class NotifListener extends NotificationListenerService {
 
             String packageName = sbn.getPackageName();
             String app = WATCHED.get(packageName);
+            if (app == null && packageName.equals(android.provider.Telephony.Sms.getDefaultSmsPackage(this))) app = "SMS";
             if (app == null) return;
+            NotifStore.bump(this, "seen");
 
             Notification notification = sbn.getNotification();
             if (notification == null || notification.extras == null) return;
@@ -163,8 +166,8 @@ public class NotifListener extends NotificationListenerService {
             }
 
             // Transaction must contain both an amount and a payment verb.
-            if (!HAS_AMOUNT.matcher(all).find()) return;
-            if (!HAS_VERB.matcher(all).find()) return;
+            if (!HAS_AMOUNT.matcher(all).find()) { NotifStore.bump(this, "filtered"); return; }
+            if (!HAS_VERB.matcher(all).find()) { NotifStore.bump(this, "filtered"); return; }
 
             JSONObject o = new JSONObject();
             o.put("app", app);
@@ -174,9 +177,10 @@ public class NotifListener extends NotificationListenerService {
             o.put("ts", sbn.getPostTime());
 
             NotifStore.add(getApplicationContext(), o);
+            NotifStore.bump(this, "captured");
 
         } catch (Exception ignored) {
-            // Never allow one malformed notification to kill the listener.
+            NotifStore.bump(this, "errors");
         }
     }
 
@@ -202,10 +206,12 @@ public class NotifListener extends NotificationListenerService {
     @Override
     public void onListenerConnected() {
         super.onListenerConnected();
+        connected = true;
     }
 
     @Override
     public void onListenerDisconnected() {
+        connected = false;
         // Some phones stop notification listeners to save battery.
         // Ask Android to bind this listener again.
         try {
@@ -217,6 +223,8 @@ public class NotifListener extends NotificationListenerService {
         } catch (Exception ignored) {
         }
     }
+
+    @Override public void onDestroy() { connected = false; super.onDestroy(); }
 
     private static String str(CharSequence c) {
         return c == null ? "" : c.toString();

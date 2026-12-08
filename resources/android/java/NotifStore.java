@@ -12,10 +12,18 @@ public class NotifStore {
     private static final String KEY = "queue";
     private static final int MAX = 200;
 
+    public static synchronized void bump(Context ctx, String key) {
+        SharedPreferences p = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        p.edit().putInt(key, p.getInt(key, 0) + 1).apply();
+    }
+    public static synchronized int counter(Context ctx, String key) {
+        return ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getInt(key, 0);
+    }
     public static synchronized void add(Context ctx, JSONObject item) {
         SharedPreferences p = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         try {
             JSONArray arr = new JSONArray(p.getString(KEY, "[]"));
+            item.put("id", java.util.UUID.randomUUID().toString());
             arr.put(item);
             JSONArray keep = new JSONArray();
             for (int i = Math.max(0, arr.length() - MAX); i < arr.length(); i++) keep.put(arr.get(i));
@@ -28,10 +36,27 @@ public class NotifStore {
 
     /** Returns everything queued (as a JSON array string) WITHOUT removing it. Call ack() once the items are saved. */
     public static synchronized String peek(Context ctx) {
-        String s = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, "[]");
-        return s == null ? "[]" : s;
+        SharedPreferences p = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        String s = p.getString(KEY, "[]");
+        try {
+            JSONArray arr = new JSONArray(s); boolean changed = false;
+            for (int i=0;i<arr.length();i++) { JSONObject item=arr.getJSONObject(i); if (!item.has("id")) { item.put("id", java.util.UUID.randomUUID().toString()); changed=true; } }
+            if (changed && !p.edit().putString(KEY, arr.toString()).commit()) throw new IllegalStateException("Queue save failed");
+            return arr.toString();
+        } catch (JSONException e) { throw new IllegalStateException("Queue unreadable", e); }
     }
 
+    public static synchronized void ackIds(Context ctx, JSONArray ids) throws JSONException {
+        SharedPreferences p = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        java.util.HashSet<String> done = new java.util.HashSet<>();
+        for (int i=0;i<ids.length();i++) done.add(ids.getString(i));
+        JSONArray arr = new JSONArray(p.getString(KEY, "[]")), rest = new JSONArray();
+        for (int i=0;i<arr.length();i++) {
+            JSONObject item = arr.getJSONObject(i);
+            if (!done.contains(item.optString("id"))) rest.put(item);
+        }
+        if (!p.edit().putString(KEY, rest.toString()).commit()) throw new JSONException("Queue save failed");
+    }
     /** Removes the first count items (the ones peek() returned). Alerts that arrived since then stay queued. */
     public static synchronized void ack(Context ctx, int count) {
         if (count <= 0) return;
