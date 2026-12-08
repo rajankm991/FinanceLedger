@@ -2057,7 +2057,7 @@ function vGuide(){
   return `<details class="panel guide"><summary><span>📖</span> How to use this app <small>tap to read</small></summary>
   <p>Everything you type is saved on this device automatically.</p>
   <h4>1 · Start</h4>
-  <ul><li>Choose <b>Guest</b> (data stays on this device) or <b>Google</b> (a copy is also kept in your Drive).</li>
+  <ul><li>Choose <b>Guest</b> (data stays on this device) or <b>Google</b> (a copy can be synced to your Drive).</li>
   <li><b>Settings → User profile</b>: set your name, currency and monthly income target. <b>Settings → Budget &amp; Categories</b>: add your categories.</li>
   <li><b>☰</b> opens the menu: Dashboard, Transactions, Inbox &amp; Daily Card Exp, Cashflow, Salary, Settings. Tap anywhere outside to close it.</li>
   <li>At the bottom right you see the round <b>+</b> and, just above it, the <b>☰</b>. Drag either one anywhere; drop it back in its own corner place to reset it.</li></ul>
@@ -2077,10 +2077,23 @@ function vGuide(){
   <h4>6 · Salary</h4>
   <ul><li><b>Update current salary</b> when your pay changes. <b>+ Add month</b> records a month.</li>
   <li>Tick <b>Add my salary to Transactions automatically</b> if you want it: the Salary tab's months from the current month onwards are then added to Transactions as <b>Income</b> lines (In-hand, category Salary) and follow any change here. Past months are never added. Untick it any time; lines already added stay.</li></ul>
-  <h4>7 · Backup and Excel</h4>
+  <h4>7 · Monthly recurring expenses</h4>
+  <ul><li>Open <b>Settings → Budget &amp; Categories</b>, edit an Expense category, enable monthly repetition and select <b>Repeat on day of month</b> (1–31).</li>
+  <li>For shorter months, the last available day is used. Due entries appear in the Inbox for approval when the app runs.</li></ul>
+  <h4>8 · Google Drive sync and reconnection</h4>
+  <ul><li>In <b>Settings → Google Drive sync</b>, sign in with Google. If a Drive ledger already exists, choose <b>Import from Google Drive</b> to replace local data, <b>Continue with App Data</b> to replace the Drive copy, or <b>Later</b> to postpone. Export a JSON backup before replacing either copy.</li>
+  <li>After linking, saved changes upload automatically after a few seconds when connected. Background sync does not open import selection dialogs. Offline changes stay on this device until sync can resume.</li>
+  <li>If only the Drive copy is newer, it is downloaded automatically. If both copies have changes, upload pauses; tap <b>Sync now</b> to choose which copy to keep.</li>
+  <li><b>Smart reconnect (Recommended)</b>: reuse valid web sessions and renew Android sessions when possible. Tap Sync now if web sign-in is required. <b>Automatic reconnect</b>: attempt reconnection automatically; a browser popup may appear or be blocked. <b>Manual reconnect</b>: sync while connected, and tap Sync now to reconnect.</li>
+  <li>The Settings navigation icon shows a green light when the session is considered connected, or red when disconnected, offline, expired, sync is off or an error is present. This is a session indicator, not proof that every change has uploaded.</li>
+  <li>Keep <b>Finance_Ledger_Sync.json</b> in My Drive without renaming or deleting it. <b>Turn off</b> stops sync without deleting either copy.</li></ul>
+  <h4>9 · Mobile and desktop controls</h4>
+  <ul><li>On Android and touch/mobile devices, use native dropdowns without the search keyboard. On desktop, searchable dropdowns support typing and keyboard navigation.</li>
+  <li>Month lists run from January to December. Select the financial year in the Salary tab.</li></ul>
+  <h4>10 · Backup and Excel</h4>
   <ul><li><b>Settings → Export to Excel</b> (all data with live formulas) or <b>Export to JSON</b> (full backup). <b>Import</b> brings an edited file back. Google users can also save to Drive.</li>
   <li>In Excel keep the header names and add rows right under the last row, with real Excel dates. A Cashflow line has Type <b>Cashflow</b>, <b>Cashflow</b> = Given or Received, and a <b>Person</b> (a Received amount is negative).</li>
-  <li><b>App lock</b> (Settings) adds a PIN. <b>Clear everything</b> cannot be undone, so export first.</li></ul>
+  <li><b>App lock</b> (Settings) adds a PIN and supports temporary write authorization. <b>Clear everything</b> cannot be undone, so export first.</li></ul>
   </details>`;
 }
 function vAbout(){
