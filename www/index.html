@@ -950,10 +950,10 @@ function vHome(){
   </div>
 
   <div class="dash-detail-switch" role="group" aria-label="Dashboard details">
-    <button type="button" aria-pressed="${ui.homeDetails==='tables'}" onclick="ui.homeDetails='tables';render()">Tabular Details</button>
-    <button type="button" aria-pressed="${ui.homeDetails!=='tables'}" onclick="ui.homeDetails='graphs';render()">Graphs &amp; Analytics</button>
+    <button type="button" aria-pressed="${ui.homeDetails!=='graphs'}" onclick="ui.homeDetails='tables';render()">Financial Summaries</button>
+    <button type="button" aria-pressed="${ui.homeDetails==='graphs'}" onclick="ui.homeDetails='graphs';render()">Graphs &amp; Analytics</button>
   </div>
-  ${ui.homeDetails==='tables' ? `
+  ${ui.homeDetails!=='graphs' ? `
   <div class="panel"><h3><span>🗓️</span> Month-wise Summary <small>${y}</small></h3><div class="tscroll"><table class="year compact">
       <thead><tr><th>Month</th><th class="r">Income</th><th class="r">Expense</th><th class="r">Invest.</th><th class="r">Cashflow</th><th class="r">Balance</th><th class="r">Overall Balance</th></tr></thead><tbody>
       ${months.map((a,i)=>`<tr class="${i+1===m?'current':''}"><td>${MONTHS[i]}</td><td class="r">${money(a.income)}</td><td class="r">${money(a.expense)}</td><td class="r">${money(a.inv)}</td><td class="r">${money(a.cash)}</td><td class="r ${cls(a.net)}">${money(a.net)}</td><td class="r ${cls(cumM[i])}">${money(cumM[i])}</td></tr>`).join('')}
@@ -2116,15 +2116,15 @@ function vGuide(){
   <li><b>Cashflow</b> (money you gave or got back): <b>Given</b> or <b>Received</b>, the <b>Person</b> and the amount.</li>
   <li><b>Balance = Income − Expense − Investment − Cashflow</b> (Cashflow = given − received).</li></ul>
   <h4>3 · Transactions</h4>
-  <ul><li>It opens on the current month. Use the filters and Search to see other months. Tap a row to edit or delete it. Tick rows to <b>Copy</b> them.</li></ul>
+  <ul><li>It opens on the current month. Group transactions by date is off by default; your choice is saved on this device. Use the filters and Search to see other months. Tap a row to edit or delete it. Tick rows to <b>Copy</b> them.</li></ul>
   <h4>4 · Dashboard and Cashflow</h4>
-  <ul><li><b>Dashboard</b>: just pick a Year and Month. It shows Income, Expense, Investment, Cashflow and Balance, your income target, tables, charts and Cashflow year by year.</li>
+  <ul><li><b>Dashboard</b>: just pick a Year and Month. It shows Income, Expense, Investment, Cashflow and Balance, your income target and monthly snapshot. Financial Summaries (default) shows monthly, yearly and Cashflow tables; Graphs &amp; Analytics shows charts and category analysis.</li>
   <li><b>Cashflow</b> tab: only who owes you and whom you owe. Tap a person to see their entries.</li></ul>
   <h4>5 · Inbox and Daily Card Exp</h4>
   <ul><li>Inbox items (payment notifications, an uploaded statement, monthly repeats) do not count until you tap <b>Approve ✓</b>. They go to Transactions. Category <b>Cashflow</b> asks for the Person and Given / Received. <b>Reject</b> throws the item away.</li>
   <li><b>Daily Card Exp</b> is your own card log. Tick entries and tap <b>Added: Yes</b> to move them to Transactions (Type: Expense, Income, Investment or Cashflow). Like Inbox approvals, they then leave Daily Card Exp and you edit the transaction in Transactions.</li></ul>
   <h4>6 · Salary</h4>
-  <ul><li><b>Update current salary</b> when your pay changes. <b>+ Add month</b> records a month.</li>
+  <ul><li>Financial years shows total Gross, Bonus and In-hand across recorded years; legacy gross-only records contribute only to Gross. <b>Update current salary</b> when your pay changes. <b>+ Add month</b> records a month.</li>
   <li>Tick <b>Add my salary to Transactions automatically</b> if you want it: the Salary tab's months from the current month onwards are then added to Transactions as <b>Income</b> lines (In-hand, category Salary) and follow any change here. Past months are never added. Untick it any time; lines already added stay.</li></ul>
   <h4>7 · Monthly recurring expenses</h4>
   <ul><li>Open <b>Settings → Budget &amp; Categories</b>, edit an Expense category, enable monthly repetition and select <b>Repeat on day of month</b> (1–31).</li>
@@ -2140,8 +2140,8 @@ function vGuide(){
   <ul><li>On Android and touch/mobile devices, use native dropdowns without the search keyboard. On desktop, searchable dropdowns support typing and keyboard navigation.</li>
   <li>Month lists run from January to December. Select the financial year in the Salary tab.</li></ul>
   <h4>10 · Backup and Excel</h4>
-  <ul><li><b>Settings → Export to Excel</b> (all data with live formulas) or <b>Export to JSON</b> (full backup). <b>Import</b> brings an edited file back. Google users can also save to Drive.</li>
-  <li>In Excel keep the header names and add rows right under the last row, with real Excel dates. A Cashflow line has Type <b>Cashflow</b>, <b>Cashflow</b> = Given or Received, and a <b>Person</b> (a Received amount is negative).</li>
+  <ul><li><b>Settings → Export to Excel</b> (five ledger sheets with live formulas; not a full backup) or <b>Export to JSON</b> (full backup). <b>Import</b> brings an edited file back. Google users can also save to Drive.</li>
+  <li>Excel includes calculation expressions and recurring repeat days. Edit the numeric Amount if changing a calculation; the expression is reference text. Inbox, Daily Card Expense, recurrence history and device preferences are not fully restored by Excel. Use JSON for ledger backups. In Excel keep the header names and add rows right under the last row, with real Excel dates. A Cashflow line has Type <b>Cashflow</b>, <b>Cashflow</b> = Given or Received, and a <b>Person</b> (a Received amount is negative).</li>
   <li><b>App lock</b> (Settings) adds a PIN and supports temporary write authorization. <b>Clear everything</b> cannot be undone, so export first.</li></ul>
   </details>`;
 }
@@ -2801,14 +2801,14 @@ function xTx(sb, template=false){
   xCard(sh, 3, 6,7, XC.purple, 'Investment', {f:sumAll('Investment'), v:A.inv}, F, XC.text);
   xCard(sh, 3, 8,8, XC.green,  'Balance',    {f:'B4-D4-F4-I4', v:A.net}, F, posNeg(A.net));
   xCard(sh, 3, 9,9, XC.brass,  'Cashflow',   {f:sumAll('Cashflow'), v:A.cash}, F, XC.text);
-  sh.width(10,10,20); sh.width(11,11,2.5);
+  sh.width(10,10,20); sh.width(11,11,28);
   xCard(sh, 3, 10,10, XC.teal, 'Transactions', {f:`COUNT(${TR('B')})`, v:list.length}, '0', XC.text);
   sh.rowH[5] = 6;
-  ['Date','Description','Category','Type','Payment','Notes','Amount','Cashflow','Person'].forEach((h, i) => sh.put(6, 2+i, h, xTH(i === 6 ? 'right' : i === 3 || i === 7 ? 'center' : 'left'))); sh.rowH[6] = 22;
+  ['Date','Description','Category','Type','Payment','Notes','Amount','Cashflow','Person','Calculation expression'].forEach((h, i) => sh.put(6, 2+i, h, xTH(i === 6 ? 'right' : i === 3 || i === 7 ? 'center' : 'left'))); sh.rowH[6] = 22;
   list.forEach((t, i) => { const r = 7 + i;
     sh.put(r,2,xDate(t.date),xTD({mono:1,nf:'dd-mmm-yyyy',b:1,h:'left'})); sh.put(r,3,t.description,xTD()); sh.put(r,4,t.category,xTD()); sh.put(r,5,t.type,pill(t.type));
     sh.put(r,6,t.payment,xTD({color:XC.cool})); sh.put(r,7,t.notes,xTD({color:XC.cool})); sh.put(r,8,t.amount,xAmtStyle(t));
-    sh.put(r,9,t.cf||'',t.cf ? pill(t.cf) : xTD({b:1,h:'center',sz:9})); sh.put(r,10,t.name||'',xTD({b:1})); });
+    sh.put(r,9,t.cf||'',t.cf ? pill(t.cf) : xTD({b:1,h:'center',sz:9})); sh.put(r,10,t.name||'',xTD({b:1})); sh.put(r,11,t.amountExpression||'',xTD()); });
   // hidden helper column L: numbers every person at the first row they appear, so the Cashflow people list works in every spreadsheet app without array formulas
   sh.put(6, 12, 'Person_Order', xTH('left')); sh.hidden.add(12); sh.width(12, 12, 12);
   { const seenP = new Set(); let nP = 0;
@@ -2829,7 +2829,7 @@ function xTx(sb, template=false){
     {ref:`E7:E${end}`, dxf:xDxf({color:XC.purple,fill:XC.purpleTint,b:1}), formula:`$E7="Investment"`}, {ref:`E7:E${end}`, dxf:xDxf({color:XC.brassDark,fill:XC.brassTint,b:1}), formula:`$E7="Cashflow"`},
     {ref:`H${nw}:H${end}`, dxf:xDxf({color:XC.green,b:1,nf:inr('+' + cs)}), formula:`$E${nw}="Income"`}, {ref:`H${nw}:H${end}`, dxf:xDxf({color:XC.red,b:1,nf:inr('−' + cs)}), formula:`$E${nw}="Expense"`}, {ref:`H${nw}:H${end}`, dxf:xDxf({color:XC.red,b:1,nf:inr('−' + cs)}), formula:`$E${nw}="Cashflow"`},
     {ref:`H${nw}:H${end}`, dxf:xDxf({color:XC.brassDark,b:1,nf:inr('▸' + cs)}), formula:`$E${nw}="Investment"`});
-  sh.filter = `B6:J${end}`; sh.freeze = 6; sh.scrollTo = Math.max(7, nw - 22); sh.active = `B${nw}`;   // opens on the newest rows, cursor on the first empty row
+  sh.filter = `B6:K${end}`; sh.freeze = 6; sh.scrollTo = Math.max(7, nw - 22); sh.active = `B${nw}`;   // opens on the newest rows, cursor on the first empty row
   const pays = [...new Set([...PAY.filter(Boolean), ...S.transactions.map(t => t.payment).filter(Boolean)])].filter(p => !p.includes(','));
   sh.valid.push({ref:`E7:E${XR}`, list:'Income,Expense,Investment,Cashflow'});
   sh.valid.push({ref:`I7:I${XR}`, list:'Given,Received'});
@@ -2881,7 +2881,7 @@ function xSal(sb, template=false){
   // fixed layout so the revision / FY formulas can point at the month table
   const revFirst = 6, revLast = revFirst + Math.max(1, revs.length) - 1;
   const fyH3 = revLast + 2, fyFirst = fyH3 + 2, fyLast = fyFirst + fys.length - 1;
-  const mH3 = fyLast + 2, mHead = mH3 + 1, mFirst = mHead + 1;
+  const mH3 = fyLast + 3, mHead = mH3 + 1, mFirst = mHead + 1;
   const rowOf = {}; list.forEach((m, i) => rowOf[m.ym] = mFirst + i);
   const MR = c => `$${c}$${mFirst}:$${c}$${XR}`;
   const PCT = '+0.0%;-0.0%;0.0%', CHG = `"+${S.settings.currency || '₹'}"#,##0;"−${S.settings.currency || '₹'}"#,##0`;
@@ -2910,6 +2910,9 @@ function xSal(sb, template=false){
     sh.put(r,6,{f:`SUMIFS(${MR('N')},${win})`, v:a.inHand},xTD({mono:1,nf:F,h:'right',fill:bg,b:1}));
     sh.put(r,7,{f:`IF(C${r}>0,(F${r}-E${r})/C${r},0)`, v:(a.inHand - a.bonus)/a.months},xTD({mono:1,nf:F,h:'right',fill:bg})); r++; });
 
+  const totalRow=fyLast+1, legacyGross=template?0:(S.salaryLegacy||[]).reduce((n,l)=>n+l.gross,0);
+  sh.put(totalRow,2,'Total',xTH('left'));
+  [ ['K',4,'gross'], ['J',5,'bonus'], ['N',6,'inHand'] ].forEach(([col,c,key])=>sh.put(totalRow,c,{f:`SUM(${MR(col)})${key==='gross'&&!template?'+SUM(Settings!L18:L'+XR+')':''}`,v:fys.reduce((n,a)=>n+a[key],0)+(key==='gross'?legacyGross:0)},xTD({b:1,nf:F,h:'right',fill:XC.brassTint})));
   xH3(sh, mH3, 2, 19, 'Month by month  ·  edit the white columns; to add a month type its date in the next empty row, it copies the pay of the month above (bonus left blank)');
   SAL_X.forEach(([k, h], i) => sh.put(mHead, 2+i, h, k[0] === '_' ? {...xTH('right'), fill:XC.calc} : xTH(i === 0 ? 'left' : 'right'))); sh.rowH[mHead] = 30;
   list.forEach(m => { const b = rowOf[m.ym], core = m.basic + m.hra + m.conAll + m.medAll + m.spAll + m.advStat;
@@ -2945,10 +2948,10 @@ const REV_X = [['basic','Rev Basic'],['hra','Rev HRA'],['conAll','Rev Conveyance
 function xSet(sb){
   const sh = new XSheet('Settings', sb, XC.cool), F = inr(), cl = xCatList(), leg = S.salaryLegacy || [], Y = ui.year, M = ui.month;
   sh.width(1,1,2.5); sh.width(2,2,30); sh.width(3,3,13); sh.width(4,6,16); sh.width(7,7,10); sh.width(8,8,16); sh.width(9,9,14);
-  sh.width(10,10,12); sh.width(11,11,24); sh.width(12,15,14); sh.width(16,16,2.5); sh.width(17,17,16); sh.width(18,28,14);
+  sh.width(10,10,12); sh.width(11,11,24); sh.width(12,15,14); sh.width(16,16,16); sh.width(17,17,16); sh.width(18,28,14);
   xHead(sh, 'Settings', `Profile  ·  budget & categories (one table)  ·  earlier-year salary totals  ·  stored salary revisions  ·  exported ${niceDate(today())}`, 15);
   xH3(sh, 4, 2, 15, 'How to use this workbook');
-  [ 'This workbook is a complete export of your Finance Ledger. Edit it in Excel if you like, save, then open the web app → Settings → Import from Excel.',
+  [ 'This workbook exports five ledger sheets; use JSON for a full ledger backup. Edit it in Excel if you like, save, then open the web app → Settings → Import from Excel.',
     'Both ledgers run oldest → latest and open on the newest rows; rows added below the last one are already formatted and have dropdowns. On Salary, type a new month in the next empty row of "Month by month": the pay columns copy the month above, so only change what differs (bonus, increment). Imported from: Transactions (table, including its Cashflow and Person columns), Salary → "Month by month" (table), and the Profile, Budget & categories and Earlier-years tables on this sheet. Everything else (Dashboard, totals, spent / left / status and the people balances on the Cashflow sheet) is formulas and recalculates by itself.',
     'Keep the header names exactly as they are. Add new rows directly under the last row of a table and do not leave blank rows inside it. Formula columns (blue-grey headers on Salary; Spent, Left, Used and Status here) are ignored on import.',
     'Dates must be real Excel dates. Transactions Type = Income / Expense / Investment / Cashflow. A Cashflow line (money given to or received from a person) also needs Cashflow = Given / Received and a Person (a Received amount is negative). Balance = Income − Expense − Investment − Cashflow. Category type = Expense / Income. Type a new category at the bottom of the category table and it appears in the Transactions dropdown and gets its own budget row.',
@@ -2969,9 +2972,9 @@ function xSet(sb){
   let tb = 0, ts = 0;
   xH3(sh, 16, 2, 9, 'Budget & categories  ·  spent / left / status are for the month chosen above');
   ['Category','Type','Monthly budget','Spent','Left','Used','Status'].forEach((h, i) => sh.put(17, 2+i, h, i > 2 ? {...xTH(i === 6 ? 'center' : 'right'), fill:XC.calc} : xTH(i === 2 ? 'right' : 'left')));
-  sh.put(17, 9, 'Repeat monthly', xTH('center'));
+  sh.put(17, 9, 'Repeat monthly', xTH('center')); sh.put(17,16,'Repeat day',xTH('center'));
   for (let i = 0; i < nRows; i++){ const r = SET_CAT_FIRST + i, c = cl[i], isE = !!c && c.kind === 'Expense';
-    sh.put(r, 9, c && isE && c.monthly ? 'Yes' : '', {...xInput({sz:10}), h:'center'});
+    sh.put(r, 9, c && isE && c.monthly ? 'Yes' : '', {...xInput({sz:10}), h:'center'}); sh.put(r,16,c && isE && c.monthly ? (c.monthlyDay||1) : '',xTD({h:'center'}));
     const spent = isE ? inM.filter(t => t.category === c.name).reduce((a,t) => a + t.amount, 0) : 0, bud = isE ? (c.budget || 0) : 0, used = bud > 0 ? spent / bud : 0;
     if (isE){ tb += bud; if (bud > 0) ts += spent; }
     const label = !isE ? '' : bud <= 0 ? '— set budget' : used > 1 ? '⚠ over budget' : used >= .8 ? '◉ near limit' : '✓ on track';
@@ -3461,10 +3464,10 @@ function xParse(book){
       if (!date || !type || x.get('amount') === undefined){ skipped++; return; }
       const cft = {given:'Given', received:'Received'}[xNorm(x.get('cashflow'))], who = xTxt(x.get('person'));
       if (cft && who){ const a = Math.abs(xNum(x.get('amount'))); cfIn = true;    // a Cashflow line: Given is +, Received is -
-        list.push({date, description:'', type:'Cashflow', category:CF_NAME, amount: cft === 'Given' ? a : -a, payment:xTxt(x.get('payment')), notes:xTxt(x.get('notes')), cf:cft, name:who}); return; }
+        list.push({date, description:'', type:'Cashflow', category:CF_NAME, amount: cft === 'Given' ? a : -a, payment:xTxt(x.get('payment')), notes:xTxt(x.get('notes')), cf:cft, name:who, amountExpression:xTxt(x.get('calculation expression'))}); return; }
       if (type === 'Cashflow'){ skipped++; return; }   // a Cashflow line needs Given / Received and a Person
       if (xTxt(x.get('category')) === CF_NAME) return;   // older files: the one-line total is dropped; the entries come from the old Cashflow ledger sheet
-      list.push({date, description:xTxt(x.get('description')), type, category:xTxt(x.get('category')), amount:xNum(x.get('amount')), payment:xTxt(x.get('payment')), notes:xTxt(x.get('notes'))}); });
+      list.push({date, description:xTxt(x.get('description')), type, category:xTxt(x.get('category')), amount:xNum(x.get('amount')), payment:xTxt(x.get('payment')), notes:xTxt(x.get('notes')), amountExpression:xTxt(x.get('calculation expression'))}); });
     out.transactions = list; out.cfInTx = cfIn; const nCf = list.filter(t => t.cf).length; info.push((list.length - nCf) + ' transactions' + (nCf ? ' + ' + nCf + ' cashflow entries' : '')); }
   const C = xTable(book['cashflow'], ['date','name','type','notes','amount']);
   if (C){ const types = {given:'Given', received:'Received'}, list = [];
@@ -3485,7 +3488,7 @@ function xParse(book){
   if (CT){ const seen = new Set(), list = [];
     xRows(CT).forEach(x => { const name = xTxt(x.get('category')); if (!name || seen.has(name)) return; seen.add(name);
       const kind = xNorm(x.get('type')) === 'income' ? 'Income' : 'Expense';
-      list.push({name, kind, budget: xNum(x.get('monthly budget')), monthly: kind === 'Expense' && xNorm(x.get('repeat monthly')) === 'yes', monthlyLast: ''}); });
+      list.push({name, kind, budget: xNum(x.get('monthly budget')), monthly: kind === 'Expense' && xNorm(x.get('repeat monthly')) === 'yes', monthlyLast: '', ...(x.get('repeat day') !== undefined ? {monthlyDay:Math.min(31,Math.max(1,Math.trunc(xNum(x.get('repeat day'))||1)))} : {})}); });
     out.categories = list; info.push(list.length + ' categories'); }
   const LG = xTable(set, ['fy', 'company', 'gross']);
   if (LG){ out.salaryLegacy = xRows(LG).filter(x => xTxt(x.get('fy'))).map(x => ({fy:xTxt(x.get('fy')), company:xTxt(x.get('company')), gross:xNum(x.get('gross')), hra:xNum(x.get('hra')), pf:xNum(x.get('pf')), proTax:xNum(x.get('pro tax'))})); }
@@ -3696,7 +3699,7 @@ async function restoreFile(f){
     if (!confirm(msg)) return;
     const oldCats = S.categories || [];
     S = migrate(xApply(out)); ui.salFy = null;
-    S.categories.forEach(c => { const o = oldCats.find(x => x.name === c.name); if (c.monthly && o){ if(o.monthlyLast) c.monthlyLast = o.monthlyLast; c.monthlyDay = o.monthlyDay || 1; } });   // Excel does not carry "last month added"
+    S.categories.forEach(c => { const o = oldCats.find(x => x.name === c.name); if (c.monthly && o){ if(o.monthlyLast) c.monthlyLast = o.monthlyLast; if (!out.categories?.find(x=>x.name===c.name && x.monthlyDay!==undefined)) c.monthlyDay = o.monthlyDay || 1; } });   // Excel does not carry "last month added"
     recurSweep();
     let note = ''; if (pack){ const dr = xTrimPack(pack); xKeepExtra(pack); note = ' · ' + pack.sheets.length + ' other sheet' + (pack.sheets.length === 1 ? '' : 's') + ' kept' + (dr ? ' (large pictures skipped)' : ''); }
     save(); render(); toast('Imported from Excel' + note);
