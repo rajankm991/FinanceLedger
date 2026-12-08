@@ -1959,7 +1959,7 @@ const WELCOME_KEY = 'rfm_welcome_seen_v2';
 let welcomeSeenMem = false;
 function welcomeSeen(){ try { return welcomeSeenMem || localStorage.getItem(WELCOME_KEY) === '1'; } catch(e){ return welcomeSeenMem; } }
 function welcomeDone(){ welcomeSeenMem = true; try { localStorage.setItem(WELCOME_KEY,'1'); } catch(e){} }
-function welcomeContent(){ return `<p class="note">Manage your money in one place.</p><ul style="text-align:left;line-height:1.65;padding-left:20px"><li><b>Dashboard:</b> view income, expenses and balance.</li><li><b>Transactions:</b> tap + to record income, expenses or investments.</li><li><b>Settings:</b> set budgets, categories and enable optional Salary, Cashflow and Inbox tabs.</li><li><b>Google Drive:</b> sync your ledger and check upload confirmation in Settings.</li><li><b>App Lock:</b> set a PIN for privacy. Export JSON for an independent backup.</li></ul>`; }
+function welcomeContent(){ return `<p class="note">Manage your money in one place.</p><ul style="text-align:left;line-height:1.65;padding-left:20px"><li><b>Dashboard:</b> view income, expenses and balance.</li><li><b>Transactions:</b> tap + to record income, expenses or investments.</li><li><b>Settings:</b> set budgets, categories and enable optional Salary, Cashflow and Inbox tabs.</li><li><b>Google Drive:</b> sync your ledger and check upload confirmation in Settings.</li><li><b>App Lock:</b> set a PIN for privacy. Export JSON for an independent backup.</li><li><b>Install web app:</b> In Chrome, open the menu (⋮) and choose Install app or Add to Home screen, if available.</li></ul>`; }
 function welcomeAfterLogin(){ if(!welcomeSeen()) return welcomeReplay(true); if ($('sheet') || syncBusy || hist.closing){ setTimeout(() => { if(authGet() && !authGet().profileDone) welcomeAfterLogin(); },150); return; } if(authGet() && !authGet().profileDone) profileAsk(); }
 let welcomeNextTimer = null;
 function welcomeReplay(first = false){
@@ -2096,7 +2096,6 @@ function vSettings(){
   ${vBudget()}
   <div class="panel"><h3><span>♻️</span> Clear all data</h3><p style="margin:0 0 8px;padding:8px 10px;border-radius:8px;background:var(--red-tint);color:var(--red);font-size:12.5px;font-weight:600">⚠ Warning: this cannot be undone.</p><p class="note" style="margin-top:0">Deletes every transaction, cashflow entry, salary month and setting stored in this browser and starts again from an empty ledger. Export to Excel first if you want a copy.</p>
     <button class="loadbtn danger" onclick="resetAsk()">Clear everything</button></div>
-  <div class="panel"><h3>Quick start</h3><button class="loadbtn light" onclick="welcomeReplay()">View welcome guide</button></div>
   ${vGuide()}
   ${vAbout()}</div>`;
 }
@@ -2104,12 +2103,13 @@ function vSettings(){
 const buildId = () => { const m = document.querySelector('meta[name="build"]'); return m ? m.content : 'dev'; };
 function vGuide(){
   return `<details class="panel guide" id="app_usage_guide"><summary><span>📖</span> How to use this app <small>tap to read</small></summary>
-  ${authGet() && !authGet().profileDone ? '<p><button class="loadbtn" onclick="profileAsk()">Continue profile setup</button></p>' : ''}<p>Everything you type is saved on this device automatically.</p><p>Open Settings → Quick start to revisit the welcome guide. In Google Drive sync, the last successful upload time, revision and file ID are recorded only after Google acknowledges an upload. Pending or failed changes are shown separately. A green connection light alone does not confirm an upload.</p>
+  ${authGet() && !authGet().profileDone ? '<p><button class="loadbtn" onclick="profileAsk()">Continue profile setup</button></p>' : ''}<p>Everything you type is saved on this device automatically.</p><p>In Google Drive sync, the last successful upload time, revision and file ID are recorded only after Google acknowledges an upload. Pending or failed changes are shown separately. A green connection light alone does not confirm an upload.</p>
   <h4>1 · Start</h4>
   <ul><li>Choose <b>Guest</b> (data stays on this device) or <b>Google</b> (a copy can be synced to your Drive).</li>
   <li><b>Settings → User profile</b>: set your name, currency and monthly income target. <b>Settings → Budget &amp; Categories</b>: add your categories.</li>
   <li><b>☰</b> opens the menu: Dashboard, Transactions, Inbox &amp; Daily Card Exp, Cashflow, Salary, Settings. Tap anywhere outside to close it.</li>
   <li>At the bottom right you see the round <b>+</b> and, just above it, the <b>☰</b>. Drag either one anywhere; drop it back in its own corner place to reset it.</li></ul>
+  <p><b>Install Finance Ledger from Chrome:</b> Open the published website in Chrome. On Android, tap ⋮ → Add to Home screen → Install (or Install app, if shown). On desktop, click the install icon in the address bar, or open ⋮ → Cast, save and share → Install page as app, if available. Confirm installation and launch Finance Ledger from its icon. Menu labels may vary by Chrome version and device. If installation is unavailable, continue using the website in Chrome. Installing the web app does not automatically transfer data from the separate Android APK; use Google Drive sync or a JSON backup to transfer your ledger.</p>
   <h4>2 · Add an entry (+)</h4>
   <ul><li>Tap the round <b>+</b> (it is on every page), choose the <b>Type</b>, fill the form and <b>Save</b>.</li>
   <li><b>Income, Expense, Investment</b>: date, description, amount, category, payment mode.</li>
@@ -4368,7 +4368,6 @@ syncInit();
 @media(min-width:900px){
   .grid2.set-cols{display:block;column-count:2;column-gap:14px}
   .grid2.set-cols>.panel{break-inside:avoid;-webkit-column-break-inside:avoid;page-break-inside:avoid;margin-bottom:14px!important}
-  .grid2.set-cols>details.guide,.grid2.set-cols>.panel:last-child{column-span:all}
 }
 .grid2.set-cols{gap:12px}
 .grid2.set-cols>.panel{padding:12px 15px 12px!important}
