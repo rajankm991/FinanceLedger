@@ -450,6 +450,14 @@ nav#tabs button .nav-ic{position:relative}
 nav#tabs .google-nav-light{position:absolute;top:1px;right:1px;width:9px;height:9px;box-sizing:content-box;border:2px solid #17265F;border-radius:50%;background:#ff5252;pointer-events:none;z-index:2}
 nav#tabs .google-nav-light.connected{background:#35e68a}
 </style>
+<style id="welcome-overlay-fix">
+#welcome_overlay{position:fixed;inset:0;z-index:950;display:flex;align-items:center;justify-content:center;background:rgba(12,25,44,.65);padding:calc(12px + var(--sat,0px)) 14px calc(12px + var(--sab,0px));box-sizing:border-box;overflow:auto;}
+#welcome_overlay .welcome-panel{width:100%;max-width:520px;max-height:100%;overflow:auto;overscroll-behavior:contain;background:#fff;color:var(--ink-text,#17265F);border-radius:18px;padding:20px;box-sizing:border-box;box-shadow:0 12px 48px #0003;}
+#welcome_overlay h3{margin:0 0 12px;color:#17265F;font-size:22px;}
+#welcome_overlay .acts{display:flex;flex-wrap:wrap;gap:8px;position:static;margin-top:16px;}
+#welcome_overlay .acts button{flex:1 1 120px;min-height:44px;}
+body.welcome-open{overflow:hidden;}
+</style>
 </head>
 <body>
 <div id="bootmsg" style="display:none;margin:16px;padding:14px 16px;border:2px solid #B23A48;border-radius:10px;background:#F6E4E6;color:#1B2333;font:14px/1.5 system-ui,sans-serif"></div>
@@ -1932,14 +1940,39 @@ function vAccount(){
     <div class="acct-body">${rows.map(r => `<div class="acct-row"><span class="acct-ic" aria-hidden="true">${r[0]}</span><div><b>${r[1]}</b><span>${r[2]}</span></div></div>`).join('')}
     <button class="loadbtn danger acct-out" onclick="logoutAsk()">⎋ Log out</button></div></div>`;
 }
+const WELCOME_KEY = 'rfm_welcome_seen_v2';
+let welcomeSeenMem = false;
+function welcomeSeen(){ try { return welcomeSeenMem || localStorage.getItem(WELCOME_KEY) === '1'; } catch(e){ return welcomeSeenMem; } }
+function welcomeDone(){ welcomeSeenMem = true; try { localStorage.setItem(WELCOME_KEY,'1'); } catch(e){} }
+function welcomeContent(){ return `<p class="note">Manage your money in one place.</p><ul style="text-align:left;line-height:1.65;padding-left:20px"><li><b>Dashboard:</b> view income, expenses and balance.</li><li><b>Transactions:</b> tap + to record income, expenses or investments.</li><li><b>Settings:</b> set budgets, categories and enable optional Salary, Cashflow and Inbox tabs.</li><li><b>Google Drive:</b> sync your ledger and check upload confirmation in Settings.</li><li><b>App Lock:</b> set a PIN for privacy. Export JSON for an independent backup.</li></ul>`; }
+function welcomeAfterLogin(){ if(!welcomeSeen()) return welcomeReplay(true); if ($('sheet') || syncBusy || hist.closing){ setTimeout(() => { if(authGet() && !authGet().profileDone) welcomeAfterLogin(); },150); return; } if(authGet() && !authGet().profileDone) profileAsk(); }
+let welcomeNextTimer = null;
+function welcomeReplay(first = false){
+  if ($('welcome_overlay')) return;
+  const d = document.createElement('div'); d.id = 'welcome_overlay';
+  d.innerHTML = `<div class="welcome-panel" role="dialog" aria-modal="true" aria-labelledby="welcome_title"><h3 id="welcome_title">Welcome to Finance Ledger</h3>${welcomeContent()}<div class="acts">${B('Read More','light',`welcomeFinish(true,${first})`)}${B('Get Started','',`welcomeFinish(false,${first})`)}</div></div>`;
+  document.body.appendChild(d); document.body.classList.add('welcome-open');
+}
+function welcomeFinish(read, first){
+  const d = $('welcome_overlay'); if (!d) return;
+  welcomeDone(); d.remove(); document.body.classList.remove('welcome-open');
+  const next = () => {
+    if (!authGet()) return;
+    if ($('sheet') || syncBusy || hist.closing){ welcomeNextTimer = setTimeout(next,150); return; }
+    welcomeNextTimer = null;
+    if (read){ go('settings'); const guide = $('app_usage_guide'); if(guide){ guide.open = true; requestAnimationFrame(() => guide.scrollIntoView({block:'start',behavior:'smooth'})); } }
+    else if(first && !authGet().profileDone) profileAsk();
+  };
+  if (read || first) next();
+}
 function gateShow(){
   if ($('gate')) return;
   const d = document.createElement('div'); d.id = 'gate';
   d.innerHTML = `<div class="gate-card"><img class="app-logo gate-logo" alt="Finance Ledger logo" src="${APP_ICON}"><h1>Finance Ledger</h1>
-    <p class="gate-sub">Track income, spending and budgets in one place.</p>
+    <div id="welcome_login"><p class="gate-sub">Track income, spending and budgets in one place.</p>
     <button class="loadbtn gate-btn" id="gate_g" onclick="gateGoogle()">Sign in with Google</button>
     <button class="loadbtn light gate-btn" onclick="gateGuest()">Continue as guest</button>
-    <p class="note">Google sign-in keeps one copy of your ledger in your own Google Drive, so the web and Android app show the same data. As a guest, your data stays on this device only.</p></div>`;
+    <p class="note">Google sign-in keeps one copy of your ledger in your own Google Drive, so the web and Android app show the same data. As a guest, your data stays on this device only.</p></div></div>`;
   document.body.appendChild(d); document.body.classList.add('gated');
 }
 function gateHide(){ const g = $('gate'); if (g) g.remove(); document.body.classList.remove('gated'); }
@@ -1970,7 +2003,7 @@ function profileAsk(){
 }
 const TAB_KEYS = ['showSalary', 'showCashflow', 'showCards'];
 const needsTabsAsk = () => !S.settings.tabsAsked && !TAB_KEYS.some(k => k in S.settings);
-function maybeAskTabs(){ if (!authGet() || $('gate') || $('sheet') || !needsTabsAsk()) return; tabsAsk(); }
+function maybeAskTabs(){ if (!authGet() || $('gate') || $('sheet') || $('welcome_overlay') || !needsTabsAsk()) return; tabsAsk(); }
 function tabsAsk(){   // shown once, right after signing in (and once for people who were already signed in)
   const row = (k, name, hint) => `<label style="display:flex;align-items:flex-start;gap:10px;cursor:pointer;margin:10px 0"><input type="checkbox" id="tp_${k}" ${S.settings[k] === true ? 'checked' : ''} onchange="tabsPickSync()" style="width:20px;height:20px;margin:2px 0 0;flex:none"><span><b>${name}</b><br><span class="note" style="margin:0">${hint}</span></span></label>`;
   sheet('Choose your tabs', `<p class="note" style="margin-top:0">The app starts simple: only <b>Dashboard</b>, <b>Transactions</b> and <b>Settings</b> are on. Switch on the tabs you need now. You can change this any time in <b>Settings → Tabs</b>.</p>
@@ -1988,7 +2021,7 @@ function profileDone(save_){
   if (save_) S.settings = {...S.settings, name: val('o_name'), currency: val('o_cur') || '₹', incomeTarget: parseFloat($('o_tgt').value) || 0};
   authSet({profileDone: 1}); if (save_) save(); closeSheet(); render(); if (save_) toast('Profile saved'); setTimeout(maybeAskTabs, 350);
 }
-function gateGuest(){ authSet({mode: 'guest', profileDone: 0}); gateHide(); render(); profileAsk(); }
+function gateGuest(){ authSet({mode: 'guest', profileDone: 0}); gateHide(); render(); welcomeReplay(true); }
 async function gateGoogle(){
   if (!syncReady()) return toast('Google sign-in is not set up in this build yet');
   const b = $('gate_g'); if (b){ b.disabled = true; b.textContent = 'Signing in…'; }
@@ -1997,7 +2030,7 @@ async function gateGoogle(){
   if (c.on && !c.err && (c.email || c.linked || c.last)){
     authSet({mode: 'google', email: c.email || '', profileDone: 0});
     if (c.gname && !S.settings.name){ S.settings.name = c.gname; save(); }
-    gateHide(); render(); profileAsk();
+    gateHide(); render(); welcomeReplay(true);
   } else {
     syncSet({on: false, rt: '', linked: 0, base: 0, dirty: false, err: '', email: ''}); devTok = null; clearDriveSession();
     if (b){ b.disabled = false; b.textContent = 'Sign in with Google'; }
@@ -2048,14 +2081,15 @@ function vSettings(){
   ${vBudget()}
   <div class="panel"><h3><span>♻️</span> Clear all data</h3><p style="margin:0 0 8px;padding:8px 10px;border-radius:8px;background:var(--red-tint);color:var(--red);font-size:12.5px;font-weight:600">⚠ Warning: this cannot be undone.</p><p class="note" style="margin-top:0">Deletes every transaction, cashflow entry, salary month and setting stored in this browser and starts again from an empty ledger. Export to Excel first if you want a copy.</p>
     <button class="loadbtn danger" onclick="resetAsk()">Clear everything</button></div>
+  <div class="panel"><h3>Quick start</h3><button class="loadbtn light" onclick="welcomeReplay()">View welcome guide</button></div>
   ${vGuide()}
   ${vAbout()}</div>`;
 }
 /* ---------- about: which build is this, so the web app and the Android app can be compared ---------- */
 const buildId = () => { const m = document.querySelector('meta[name="build"]'); return m ? m.content : 'dev'; };
 function vGuide(){
-  return `<details class="panel guide"><summary><span>📖</span> How to use this app <small>tap to read</small></summary>
-  <p>Everything you type is saved on this device automatically.</p>
+  return `<details class="panel guide" id="app_usage_guide"><summary><span>📖</span> How to use this app <small>tap to read</small></summary>
+  ${authGet() && !authGet().profileDone ? '<p><button class="loadbtn" onclick="profileAsk()">Continue profile setup</button></p>' : ''}<p>Everything you type is saved on this device automatically.</p><p>Open Settings → Quick start to revisit the welcome guide. In Google Drive sync, the last successful upload time, revision and file ID are recorded only after Google acknowledges an upload. Pending or failed changes are shown separately. A green connection light alone does not confirm an upload.</p>
   <h4>1 · Start</h4>
   <ul><li>Choose <b>Guest</b> (data stays on this device) or <b>Google</b> (a copy can be synced to your Drive).</li>
   <li><b>Settings → User profile</b>: set your name, currency and monthly income target. <b>Settings → Budget &amp; Categories</b>: add your categories.</li>
@@ -2143,6 +2177,7 @@ const hw = {last: 0, exitAt: 0, app: null, status: ''};   // status: '' (not And
 function hwBack(){
   const t = Date.now(); if (t - hw.last < 350) return true; hw.last = t;      // the same press can arrive through two events
   if ($('lockscr')){ if (lk.cancel){ lk.cancel(); return true; } if (t - hw.exitAt < 2000) return false; hw.exitAt = t; toast('Press back again to exit'); return true; }   // on the PIN screen
+  if ($('welcome_overlay')) return true;
   if ($('sheet')){ closeSheet(); return true; }
   if (ui.tab !== 'home'){ go('home'); return true; }
   if (t - hw.exitAt < 2000) return false;
@@ -3123,7 +3158,7 @@ const GOOGLE = {webClientId:'524346456639-p8cljoc9kv8t2p69n19jpm2mu4onvnil.apps.
 const SYNC_SCOPE = 'https://www.googleapis.com/auth/drive.file';   // the only Drive scope Google allows for the Android code sign-in; the web popup uses the same one so both see the same file
 const FORM = {'Content-Type': 'application/x-www-form-urlencoded'};
 const syncCfg = () => { try { return JSON.parse(localStorage.getItem('rfm_sync') || '{}'); } catch(e){ return {}; } };
-const syncSet = o => { try { localStorage.setItem('rfm_sync', JSON.stringify({...syncCfg(), ...o})); } catch(e){} };
+const syncSet = o => { try { localStorage.setItem('rfm_sync', JSON.stringify({...syncCfg(), ...(o.linked === 0 ? {uploadReceipt:null, verifiedAt:null} : {}), ...o})); } catch(e){} };
 const syncOn = () => !!syncCfg().on;
 const devCreds = () => ({id: GOOGLE.deviceClientId, secret: GOOGLE.deviceClientSecret});
 const syncReady = () => driveApiOK() || !!(GOOGLE.deviceClientId && GOOGLE.deviceClientSecret);
@@ -3191,14 +3226,16 @@ async function syncUpload(remote, rev, tok){
   const meta = remote ? {appProperties: props} : {name: SYNC_NAME, appProperties: props};
   const body = `--${b}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(meta)}\r\n--${b}\r\nContent-Type: application/json\r\n\r\n${JSON.stringify({app:'finance-ledger', rev, savedAt:new Date().toISOString(), data:S})}\r\n--${b}--`;
   const url = remote ? `https://www.googleapis.com/upload/drive/v3/files/${remote.id}?uploadType=multipart&fields=id` : 'https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id';
-  await gapi(url, {method: remote ? 'PATCH' : 'POST', headers: {'Content-Type': 'multipart/related; boundary=' + b}, body}, tok);
+  const receipt = await (await gapi(url, {method: remote ? 'PATCH' : 'POST', headers: {'Content-Type': 'multipart/related; boundary=' + b}, body}, tok)).json();
+  if (!receipt.id) throw new Error('Drive did not return an upload file ID');
+  return {id:receipt.id, rev, at:new Date().toISOString()};
 }
 async function syncApply(remote, tok){
   const j = await (await gapi(`https://www.googleapis.com/drive/v3/files/${remote.id}?alt=media`, {}, tok)).json();
   const c = sanitize(j && j.data); if (!c.data) throw new Error('The file in Drive is not a ledger backup');
   syncApplying = true;
   try { S = migrate(c.data); ui.salFy = null; ui.sel = {}; save(); } finally { syncApplying = false; }
-  syncSet({base: remote.rev, dirty: false, linked: 1, last: new Date().toISOString(), err: ''});
+  syncSet({base: remote.rev, dirty: false, linked: 1, last: new Date().toISOString(), verifiedAt:new Date().toISOString(), err: ''});
   render(); return 'down';
 }
 function syncConflict(why){
@@ -3210,7 +3247,7 @@ async function syncRun(o = {}){
   let res = '';
   try {
     const tok = await syncToken(!!o.interactive), c = syncCfg(), remote = await syncRemote(tok), ver = syncVer;
-    const up = async rev => { await syncUpload(remote, rev, tok); syncSet({base: rev, linked: 1, last: new Date().toISOString(), err: '', dirty: syncVer !== ver}); res = 'up'; };
+    const up = async rev => { const uploadReceipt = await syncUpload(remote, rev, tok); syncSet({base: rev, linked: 1, last: uploadReceipt.at, verifiedAt:uploadReceipt.at, uploadReceipt, err: '', dirty: syncVer !== ver}); res = 'up'; };
     if (!remote) await up(1);
     else if (o.force === 'local') await up(remote.rev + 1);
     else if (o.force === 'remote') res = await syncApply(remote, tok);
@@ -3223,7 +3260,7 @@ async function syncRun(o = {}){
       else res = await syncApply(remote, tok);
     }
     else if (c.dirty) await up(remote.rev + 1);
-    else syncSet({err: '', last: new Date().toISOString()});
+    else syncSet({err: '', last: new Date().toISOString(), verifiedAt: remote.rev === c.base ? new Date().toISOString() : null});
     const freshSignIn = !syncCfg().email;
     if (freshSignIn){ try { const u = await (await gapi('https://www.googleapis.com/drive/v3/about?fields=user(emailAddress,displayName)', {}, tok)).json(); if (u.user && u.user.emailAddress) { syncSet({email: u.user.emailAddress, gname: u.user.displayName || ''}); authSet({mode: 'google', email: u.user.emailAddress});
       const gn = (u.user.displayName || '').trim();   // Google name -> User profile (kept if you restored a ledger that already has a name)
@@ -3262,6 +3299,7 @@ function syncInit(){
 /* Read-only Google connection indicator; does not initiate authentication or sync. */
 function updateGoogleNavLight(){
   const lights = document.querySelectorAll('[data-google-light]');
+  const status = $('drive_upload_status'); if (status) { const html = syncStatus(); if (status.innerHTML !== html) status.innerHTML = html; }
   if (!lights.length) return;
   const c = syncCfg();
   const token = driveApiOK() ? (driveTok || (!driveAsk && restoreDriveSession())) : devTok;
@@ -3274,11 +3312,22 @@ addEventListener('online', updateGoogleNavLight);
 addEventListener('offline', updateGoogleNavLight);
 document.addEventListener('visibilitychange', updateGoogleNavLight);
 function syncStatus(){
-  const c = syncCfg(); if (!c.on) return 'Sync is off. Tap Sign in with Google, pick your account, and your ledger is stored in your own Drive. Sign in with the same account on your other device (web or Android) and both share one ledger.';
-  let s = '<b class="pos">On.</b> ' + (c.email ? `Google account: <b>${esc(c.email)}</b>. ` : '');
-  s += c.err ? `<span class="neg">${esc(c.err)}</span> ` : c.dirty ? 'Changes waiting to upload. ' : 'Everything is uploaded. ';
-  if (c.last) s += `Last checked ${esc(new Date(c.last).toLocaleString())}.`;
-  return s;
+  const c = syncCfg(), r = c.uploadReceipt;
+  if (!c.on) return 'Sync is off. Sign in with Google to back up your ledger.';
+  let state, cls = '';
+  if (navigator.onLine === false) state = 'Offline — changes may be waiting to upload';
+  else if (syncBusy) state = 'Sync in progress…';
+  else if (c.err) { state = 'Sync paused or failed: ' + c.err; cls = 'neg'; }
+  else if (!c.linked) state = 'Waiting for initial data selection or connection';
+  else if (c.dirty) state = 'Pending upload — local changes not yet confirmed';
+  else if (r && r.rev === c.base) { state = 'All changes uploaded — Google acknowledged this revision'; cls = 'pos'; }
+  else if (c.verifiedAt) { state = 'Ledger synchronized — no new upload required'; cls = 'pos'; }
+  else state = 'Upload not yet verified in this version — tap Sync now';
+  let out = `<b class="${cls}">${esc(state)}</b>`;
+  if (c.email) out += `<br>Google account: ${esc(c.email)}`;
+  if (r) out += `<br>Last successful upload: ${esc(new Date(r.at).toLocaleString())}<br>Uploaded revision: ${esc(r.rev)}<br>Drive file ID: <span style="overflow-wrap:anywhere">${esc(r.id)}</span>`;
+  if (c.verifiedAt) out += `<br>Last confirmed sync: ${esc(new Date(c.verifiedAt).toLocaleString())}`;
+  return out;
 }
 function vSync(){
   const on = syncOn();
@@ -3290,7 +3339,7 @@ function vSync(){
       ${[['smart','Smart reconnect (Recommended)'],['auto','Automatic reconnect'],['manual','Manual reconnect']].map(([v,n])=>`<option value="${v}" ${reconnectMode()===v?'selected':''}>${n}</option>`).join('')}
     </select>
     <p class="note">${reconnectMode()==='smart'?'Reuse valid web sessions and renew Android sessions without automatic web login popups. Tap Sync now if web sign-in is needed.':reconnectMode()==='auto'?'Try to reconnect automatically when required. Your browser may show or block a Google popup.':'Keep syncing while connected; reconnect only by tapping Sync now.'}</p>
-    <p class="note" style="margin:0">${syncStatus()}</p></div>`;
+    <p class="note" id="drive_upload_status" role="status" style="margin:0">${syncStatus()}</p></div>`;
 }
 
 /* ============ Import from Excel (reads .xlsx in the browser, no libraries) ============ */
@@ -4213,11 +4262,12 @@ addEventListener('resize', () => { const b = bucket(); if (b !== lastBucket) { l
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(()=>{});
 if (lockCfg()) lockShow();      // app lock: the PIN screen covers everything until it is opened
 if (!authGet() && syncOn()) authSet({mode: 'google', email: syncCfg().email || ''});   // people who already had Drive sync on
+if (authGet() && authGet().profileDone && !welcomeSeen()) welcomeDone(); // completed profiles do not repeat onboarding
 if (!authGet()) gateShow();
 else if (!authGet().profileDone && S.settings.name) authSet({profileDone: 1});
 if (recurSweep()) save();
 render();
-if (authGet() && !authGet().profileDone) setTimeout(profileAsk, 400); else setTimeout(maybeAskTabs, 700);
+if (authGet() && !authGet().profileDone) setTimeout(() => { if (!$('gate') && !$('welcome_overlay')) welcomeAfterLogin(); }, 400); else setTimeout(maybeAskTabs, 700);
 window.__appStarted = true;
 if (window.__ccSwept) setTimeout(() => toast(window.__ccSwept + ' card entr' + (window.__ccSwept === 1 ? 'y' : 'ies') + ' already in Transactions moved out of Daily Card Exp'), 900);
 if (load.dropped) setTimeout(() => toast(load.dropped + ' damaged saved entr' + (load.dropped === 1 ? 'y was' : 'ies were') + ' skipped (a copy is kept)'), 600);
