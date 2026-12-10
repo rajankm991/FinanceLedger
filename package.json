@@ -7,8 +7,9 @@
     "node": ">=22"
   },
   "scripts": {
-    "apk": "cap add android && node scripts/apply-icons.js && node scripts/apply-notif.js && cap sync android && cd android && ./gradlew assembleDebug",
-    "aab": "cap add android && node scripts/apply-icons.js && node scripts/apply-notif.js && cap sync android && cd android && ./gradlew bundleRelease"
+    "apk": "npm run assets && cap add android && node scripts/apply-icons.js && node scripts/apply-notif.js && cap sync android && cd android && ./gradlew assembleDebug",
+    "aab": "npm run assets && cap add android && node scripts/apply-icons.js && node scripts/apply-notif.js && cap sync android && cd android && ./gradlew bundleRelease",
+    "assets": "python3 scripts/generate-assets.py"
   },
   "dependencies": {
     "@capacitor/android": "^8.0.0",
