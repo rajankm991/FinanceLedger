@@ -1516,9 +1516,48 @@ async function lockHash(pin, salt){
   return 'f' + (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(16);
 }
 function bioPlugin(){ return window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform() && window.Capacitor.Plugins && window.Capacitor.Plugins.BioLock; }
-function bioToggle(){ lockVerify(() => { const c=lockCfg(); if(c){c.bio=c.bio===false; lockSave(c); writeUnlockClear(); render();} }, "Confirm PIN to change fingerprint settings"); }
+function bioNative(){ return !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()); }
+function bioWeb(){ return !bioNative() && window.isSecureContext && !!window.PublicKeyCredential && !!navigator.credentials && !!crypto.subtle; }
+const bioBytes = a => Array.from(new Uint8Array(a));
+const bioEqual = (a,b) => a.length===b.length && a.every((v,i)=>v===b[i]);
+const bioRandom = () => crypto.getRandomValues(new Uint8Array(32));
+const bioB64 = a => btoa(String.fromCharCode(...a)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+function bioDer(sig){ const a=new Uint8Array(sig); if(a[0]!==48 || a[1]!==a.length-2 || a[2]!==2) throw Error('Invalid signature'); const n=a[3], j=4+n; if(a[j]!==2 || j+2+a[j+1]!==a.length) throw Error('Invalid signature'); const out=new Uint8Array(64); for(const [v,p] of [[a.slice(4,j),0],[a.slice(j+2),32]]){const t=v.length===33&&v[0]===0?v.slice(1):v;if(t.length>32||!t.length) throw Error('Invalid signature');out.set(t,p+32-t.length);} return out; }
+async function bioEnroll(){
+  if(!bioWeb() || !await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable()) throw Error('Device verification unavailable');
+  const challenge=bioRandom();
+  const cred=await navigator.credentials.create({publicKey:{challenge,rp:{name:'FinanceLedger',id:location.hostname},user:{id:bioRandom(),name:'FinanceLedger local account',displayName:'FinanceLedger'},pubKeyCredParams:[{type:'public-key',alg:-7}],authenticatorSelection:{authenticatorAttachment:'platform',residentKey:'discouraged',userVerification:'required'},timeout:60000,attestation:'none'}});
+  if(!cred || cred.response.getPublicKeyAlgorithm()!==-7) throw Error('Unsupported credential');
+  const key=cred.response.getPublicKey(); if(!key) throw Error('Missing public key');
+  const record={id:bioBytes(cred.rawId),key:bioBytes(key)};
+  await bioWebAuth(record); return record;
+}
+async function bioWebAuth(record){
+  const challenge=bioRandom();
+  const cred=await navigator.credentials.get({publicKey:{challenge,rpId:location.hostname,allowCredentials:[{type:'public-key',id:new Uint8Array(record.id),transports:['internal']}],userVerification:'required',timeout:60000}});
+  if(!cred || !bioEqual(bioBytes(cred.rawId),record.id)) throw Error('Credential mismatch');
+  const r=cred.response, data=new Uint8Array(r.authenticatorData), client=JSON.parse(new TextDecoder().decode(r.clientDataJSON));
+  const rp=bioBytes(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(location.hostname)));
+  if(client.type!=='webauthn.get'||client.origin!==location.origin||client.crossOrigin===true||client.challenge!==bioB64(challenge)||data.length<37||!bioEqual(Array.from(data.slice(0,32)),rp)||(data[32]&5)!==5) throw Error('Verification failed');
+  const hash=new Uint8Array(await crypto.subtle.digest('SHA-256',r.clientDataJSON)), signed=new Uint8Array(data.length+hash.length); signed.set(data);signed.set(hash,data.length);
+  const key=await crypto.subtle.importKey('spki',new Uint8Array(record.key),{name:'ECDSA',namedCurve:'P-256'},false,['verify']);
+  if(!await crypto.subtle.verify({name:'ECDSA',hash:'SHA-256'},key,bioDer(r.signature),signed)) throw Error('Invalid signature');
+}
+function bioEnabled(c=lockCfg()){return !!c && (bioNative()?c.bio!==false:!!c.webBio);}
+async function bioAuthenticate(){if(bioNative()){const p=bioPlugin();if(!p)throw Error('Native plugin unavailable');return p.authenticate();} const c=lockCfg();if(!bioWeb()||!c?.webBio)throw Error('Device verification unavailable');return bioWebAuth(c.webBio);}
+function bioToggle(){ lockVerify(async () => { const c=lockCfg(); if(!c)return; try { if(bioNative()){if(c.bio===false){await bioPlugin().authenticate();c.bio=true;}else c.bio=false;}else if(c.webBio){delete c.webBio;}else{c.webBio=await bioEnroll();} lockSave(c);writeUnlockClear();render();toast('Authentication settings saved'); }catch(e){toast('Device verification setup failed or cancelled');} }, 'Confirm PIN to change fingerprint settings'); }
+function bioPad(o){
+  padClose();const d=document.createElement('div');d.id='lockscr';document.body.appendChild(d);document.body.classList.add('locked');
+  d.innerHTML=`<div class="lk-box"><img class="app-logo gate-logo" alt="Finance Ledger logo" src="${APP_ICON}"><h2>${esc(o.title)}</h2><p class="lk-sub">${bioNative()?'Verify with fingerprint':'Verify with your device'}</p><p class="lk-msg" id="lk_msg"></p><button class="loadbtn" data-k="bio">${bioNative()?'Unlock with fingerprint':'Unlock with device verification'}</button><div id="bio_fallback" hidden><button class="lk-link" data-k="pin">Use PIN instead</button></div>${o.cancel?'<button class="lk-link" data-k="x">Cancel</button>':''}</div>`;
+  let busy=false;lk.cancel=o.cancel||null;
+  const run=async()=>{if(busy)return;busy=true;try{await bioAuthenticate();if($('lockscr')===d)o.bio();}catch(e){if($('lockscr')===d){d.querySelector('#lk_msg').textContent='Verification unavailable or cancelled. Retry or use your PIN.';d.querySelector('#bio_fallback').hidden=false;}}finally{busy=false;}};
+  d.addEventListener('click',e=>{const k=e.target.closest('[data-k]')?.dataset.k;if(k==='bio')run();if(k==='pin'&&!busy)pinPad({...o,bio:null,sub:'Enter your PIN'});if(k==='x'&&o.cancel)o.cancel();});
+  run();
+}
+
 function padClose(){ writeGateBusy = false; const d = $('lockscr'); if (d) d.remove(); document.body.classList.remove('locked'); lk.press = null; lk.cancel = null; }
 function pinPad(o){     // o: {title, sub, len, onPin(pin) -> '' or a message to show, cancel, forgot}
+  if(o.bio && bioEnabled()) return bioPad(o);
   padClose();
   const d = document.createElement('div'); d.id = 'lockscr';
   d.innerHTML = `<div class="lk-box"><img class="app-logo gate-logo" alt="Finance Ledger logo" src="${APP_ICON}"><h2>${esc(o.title)}</h2><p class="lk-sub">${esc(o.sub || '')}</p>
@@ -1569,7 +1608,7 @@ function lockSetup(len, keepDelay){      // choose a PIN, then type it again
     pinPad({title: 'Confirm your PIN', sub: 'Type the same PIN again', len, cancel, onPin: async p2 => {
       if (p1 !== p2){ setTimeout(() => lockSetup(len, keepDelay), 900); return 'The PINs did not match. Start again'; }
       const salt = Math.random().toString(36).slice(2) + Date.now().toString(36);
-      lockSave({on: true, salt, hash: await lockHash(p1, salt), len, delay: keepDelay && old ? old.delay : 60, writeDelay: 300, bio: old ? old.bio !== false : true, fails: 0, until: 0});
+      lockSave({on: true, salt, hash: await lockHash(p1, salt), len, delay: keepDelay && old ? old.delay : 60, writeDelay: 300, bio: old ? old.bio !== false : true, webBio: old?.webBio, fails: 0, until: 0});
       padClose(); render(); toast('App lock is on'); return '';
     }});
     return '';
@@ -1630,10 +1669,10 @@ function vLock(){
     <div class="field" style="min-width:0;margin-bottom:10px"><label>PIN length</label><select onchange="ui.lockLen=+this.value">${[4, 6].sort((a,b)=>String(a+' digits').localeCompare(String(b+' digits'))).map(n => `<option value="${n}" ${(ui.lockLen || 4) === n ? 'selected' : ''}>${n} digits</option>`).join('')}</select></div>
     <p style="margin:0"><button class="loadbtn" onclick="lockSetup(ui.lockLen||4)">🔒 Turn on app lock</button></p></div>`;
   return `<div class="panel"><h3><span>🔒</span> App lock <small>on</small></h3>
-    <p class="note" style="margin-top:0">The app asks for your ${c.len}-digit PIN when it is opened, and again after you have been away from it for the time below. If you forget the PIN, the only way back in is to erase this device and restore from your backup.</p>
+    <p class="note" style="margin-top:0">The app asks for ${bioEnabled(c)?'device verification (PIN fallback)':c.len+'-digit PIN'} when it is opened, and again after you have been away from it for the time below. If you forget the PIN, the only way back in is to erase this device and restore from your backup.</p>
     <div class="field" style="min-width:0;margin-bottom:10px"><label>Lock again</label><select onchange="lockDelay(+this.value)">${[...LOCK_DELAYS].sort((a,b)=>a[1].localeCompare(b[1])).map(([v, l]) => `<option value="${v}" ${c.delay === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
     <p class="note">Modification protection: On · 5-minute authentication session.</p>
-    ${bioPlugin() ? `<p><button class="loadbtn light" onclick="bioToggle()">Fingerprint: ${c.bio === false ? 'Off' : 'On'}</button></p>` : '<p class="note">Fingerprint unlock is available in the Android app. Use your PIN on the web.</p>'}
+    ${(bioPlugin() || bioWeb() || c.webBio) ? `<p><button class="loadbtn light" onclick="bioToggle()">${bioNative()?'Fingerprint':'Device verification (Chrome)'}: ${bioEnabled(c)?'On':'Off'}</button></p>` : '<p class="note">Device verification requires a supported browser and HTTPS. Use your PIN.</p>'}
     <p style="display:flex;gap:8px;flex-wrap:wrap;margin:0"><button class="loadbtn" onclick="lockShow()">🔒 Lock now</button><button class="loadbtn light" onclick="lockChange()">Change PIN</button><button class="loadbtn danger" onclick="lockRemove()">Turn off</button></p></div>`;
 }
 document.addEventListener('visibilitychange', () => {      // lock again when the app has been away long enough
