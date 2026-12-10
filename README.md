@@ -214,3 +214,35 @@ By default the test APKs are signed with `resources/debug.keystore`, which is pu
 2. Turn it into text: `base64 -w0 debug.keystore` (on a Mac: `base64 -i debug.keystore`) and save the result as the GitHub secret `PRIVATE_DEBUG_KEYSTORE_BASE64`. Keep the file itself safe and out of the repository.
 3. The next build is signed with it. **A new key cannot install over an app signed with the old key**: export your data (Settings -> Export), uninstall the old app once, install the new one and import.
 Test APKs are still debug builds. Use the Play Store build for everyone else.
+
+## Central branding and security update
+- Edit only `assets/images/logo.png` for branding. Run `python3 -m pip install Pillow` and `npm run assets` to regenerate Android launcher/adaptive icons, PWA icons and the Play Store icon. GitHub workflows do this automatically. Generated PNGs are retained for direct static hosting; do not edit them individually. `www/index.html` is the canonical application; root index redirects to it. Excel loads the same generated web icon.
+- App Lock: set a PIN, enable Fingerprint (Android) or Device verification (Chrome, HTTPS and compatible authenticator). Biometric-first with PIN fallback; modification authorization lasts five minutes. Chrome may offer device PIN or face verification. App lock is not data encryption.
+- Notification capture: Full Android build only; grant notification access, check Inbox status, use Reconnect and Run diagnostics if needed. Review Pending Approval. Chrome cannot read other apps’ notifications.
+- Before publishing, test Android compilation, biometric unlock and fallback, session expiry, notification capture, Excel export and offline PWA on real devices.
+
+
+## Maintenance and GitHub automation
+
+### Manual maintenance
+- Edit www/index.html for application features and the in-app guide. The root index.html is a redirect; change it only if the entry path changes.
+- Edit assets/images/logo.png for branding. Do not manually resize launcher or PWA icons.
+- Edit www/sw.js for cache behavior; package.json for dependencies; scripts/generate-assets.py for asset generation rules.
+- Edit resources/android/java/ and scripts/apply-notif.js for native authentication or notification changes. Update workflow YAML only when build or deployment behavior changes.
+- Maintain README.md, PLAY-STORE-GUIDE.md and Finance_Ledger.docx when behavior changes. Commit source changes to main or master.
+
+### Automatic workflows
+- build-apk.yml: push to main/master or manual run; generates assets, builds Lite and Full debug APKs, checks notification listener declarations when aapt2 is available, uploads artifacts and publishes a GitHub Release.
+- deploy-pages.yml: push to main/master or manual run; generates assets, stamps build ID, assembles www/ and privacy policy into _site, validates and deploys to Pages. Set Pages source to GitHub Actions once.
+- release-play.yml: manual run or v* tag; generates assets, builds and signs AAB with configured signing secrets, uploads artifact. Play upload runs only with service account secret; default track internal, status draft. First release may require manual Console upload.
+
+### Generated files — no manual upload needed
+- www/icon-192.png, www/icon-512.png, www/icon-maskable-512.png; store-listing/app-icon-512.png.
+- resources/android/res/mipmap-{mdpi,hdpi,xhdpi,xxhdpi,xxxhdpi}/: ic_launcher.png, ic_launcher_round.png and ic_launcher_foreground.png in each density (15 files). Total: 19 generated images.
+- Generated assets are runner-local, not committed back to GitHub. The Play Store listing image is generated locally in the runner but is not uploaded by the AAB workflow; generate locally to obtain it for manual Console listing updates.
+- Local regeneration: python3 -m pip install Pillow; npm run assets.
+
+### Manual release checks
+- Configure GitHub Pages and signing/service account secrets as required; never commit private release credentials. Review Actions logs and download APK/AAB artifacts.
+- Back up data and test Full APK notification capture, Android and Chrome biometric verification, PIN fallback, five-minute modification session, Excel export, Drive sync and offline PWA.
+- Complete Play Console listing, declarations, required testing and production approval manually as applicable. A successful workflow does not prove runtime behavior or publication.
