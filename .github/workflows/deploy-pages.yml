@@ -28,6 +28,11 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Generate branding assets
+        run: |
+          python3 -m pip install Pillow
+          python3 scripts/generate-assets.py
+
       - name: Stamp the build id
         run: node scripts/stamp-build.js www
 

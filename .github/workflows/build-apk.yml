@@ -44,6 +44,11 @@ jobs:
       - name: Install Capacitor
         run: npm install
 
+      - name: Generate branding assets
+        run: |
+          python3 -m pip install Pillow
+          python3 scripts/generate-assets.py
+
       - name: Create the Android project
         run: npx cap add android
 
