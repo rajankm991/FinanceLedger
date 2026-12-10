@@ -1515,14 +1515,16 @@ async function lockHash(pin, salt){
   h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909); h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
   return 'f' + (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(16);
 }
-function padClose(){ const d = $('lockscr'); if (d) d.remove(); document.body.classList.remove('locked'); lk.press = null; lk.cancel = null; }
+function bioPlugin(){ return window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform() && window.Capacitor.Plugins && window.Capacitor.Plugins.BioLock; }
+function bioToggle(){ lockVerify(() => { const c=lockCfg(); if(c){c.bio=c.bio===false; lockSave(c); writeUnlockClear(); render();} }, "Confirm PIN to change fingerprint settings"); }
+function padClose(){ writeGateBusy = false; const d = $('lockscr'); if (d) d.remove(); document.body.classList.remove('locked'); lk.press = null; lk.cancel = null; }
 function pinPad(o){     // o: {title, sub, len, onPin(pin) -> '' or a message to show, cancel, forgot}
   padClose();
   const d = document.createElement('div'); d.id = 'lockscr';
   d.innerHTML = `<div class="lk-box"><img class="app-logo gate-logo" alt="Finance Ledger logo" src="${APP_ICON}"><h2>${esc(o.title)}</h2><p class="lk-sub">${esc(o.sub || '')}</p>
     <div class="lk-dots">${'<i></i>'.repeat(o.len)}</div><p class="lk-msg" id="lk_msg"></p>
     <div class="lk-pad">${[1,2,3,4,5,6,7,8,9].map(n => `<button data-k="${n}">${n}</button>`).join('')}<button data-k="x" class="lk-ghost">${o.cancel ? 'Cancel' : ''}</button><button data-k="0">0</button><button data-k="b" class="lk-ghost" aria-label="Delete">⌫</button></div>
-    ${o.forgot ? '<button class="lk-link" data-k="f">Forgot PIN?</button>' : ''}</div>`;
+    ${o.bio && bioPlugin() && lockCfg()?.bio !== false ? '<button class="lk-link" data-k="bio">Unlock with fingerprint</button>' : ''}${o.forgot ? '<button class="lk-link" data-k="f">Forgot PIN?</button>' : ''}</div>`;
   document.body.appendChild(d); document.body.classList.add('locked');
   let pin = '', busy = false; const dots = d.querySelector('.lk-dots');
   const draw = () => dots.querySelectorAll('i').forEach((e, i) => e.classList.toggle('on', i < pin.length)), msg = t => { const m = $('lk_msg'); if (m) m.textContent = t || ''; };
@@ -1535,6 +1537,7 @@ function pinPad(o){     // o: {title, sub, len, onPin(pin) -> '' or a message to
     const kb = d.querySelector('[data-k="' + k + '"]');      // flash the key, so a tap on a phone and a key on a keyboard show feedback too
     if (kb){ kb.classList.add('pressed'); setTimeout(() => kb.classList.remove('pressed'), 170); }
     if (busy) return;
+    if (k === 'bio'){ busy=true; Promise.resolve().then(()=>bioPlugin().authenticate()).then(()=>{ if ($('lockscr')===d) o.bio(); }).catch(()=>{ if ($('lockscr')===d) msg('Fingerprint unavailable or cancelled. Enter your PIN.'); }).finally(()=>{busy=false;}); return; }
     if (k === 'b') pin = pin.slice(0, -1);
     else if (/^\d$/.test(k)){ if (pin.length < o.len) pin += k; }
     else if (k === 'x'){ if (o.cancel) o.cancel(); return; }
@@ -1558,7 +1561,7 @@ async function lockCheck(pin){      // '' when right; otherwise what to tell the
 function lockShow(){      // the PIN screen that hides the app
   const c = lockCfg(); if (!c) return;
   writeUnlockedUntil = 0;
-  pinPad({title: 'Finance Ledger', sub: 'Enter your PIN', len: c.len, forgot: true, onPin: async pin => { const err = await lockCheck(pin); if (!err) padClose(); return err; }});
+  pinPad({title: 'Finance Ledger', sub: 'Enter your PIN', len: c.len, forgot: true, bio: () => { padClose(); writeUnlockSet(); }, onPin: async pin => { const err = await lockCheck(pin); if (!err) { padClose(); writeUnlockSet(); } return err; }});
 }
 function lockSetup(len, keepDelay){      // choose a PIN, then type it again
   const old = lockCfg(), cancel = () => padClose();
@@ -1566,7 +1569,7 @@ function lockSetup(len, keepDelay){      // choose a PIN, then type it again
     pinPad({title: 'Confirm your PIN', sub: 'Type the same PIN again', len, cancel, onPin: async p2 => {
       if (p1 !== p2){ setTimeout(() => lockSetup(len, keepDelay), 900); return 'The PINs did not match. Start again'; }
       const salt = Math.random().toString(36).slice(2) + Date.now().toString(36);
-      lockSave({on: true, salt, hash: await lockHash(p1, salt), len, delay: keepDelay && old ? old.delay : 60, writeDelay: old && old.writeDelay ? old.writeDelay : 300, fails: 0, until: 0});
+      lockSave({on: true, salt, hash: await lockHash(p1, salt), len, delay: keepDelay && old ? old.delay : 60, writeDelay: 300, bio: old ? old.bio !== false : true, fails: 0, until: 0});
       padClose(); render(); toast('App lock is on'); return '';
     }});
     return '';
@@ -1574,13 +1577,13 @@ function lockSetup(len, keepDelay){      // choose a PIN, then type it again
 }
 function lockVerify(then, title){      // asks for the current PIN before a change
   const c = lockCfg(); if (!c) return then();
-  pinPad({title: title || 'Enter your PIN', sub: 'Your current PIN', len: c.len, cancel: () => padClose(), onPin: async pin => { const err = await lockCheck(pin); if (err) return err; padClose(); then(); return ''; }});
+  pinPad({title: title || 'Enter your PIN', sub: 'Your current PIN', len: c.len, cancel: () => padClose(), bio: title === 'Enter PIN to change data' ? () => { padClose(); then(); } : null, onPin: async pin => { const err = await lockCheck(pin); if (err) return err; padClose(); then(); return ''; }});
 }
 const lockChange = () => lockVerify(() => lockSetup(lockCfg().len === 6 ? 6 : 4, true), 'Change PIN');
 function lockRemove(){ lockVerify(() => { if (confirm('Turn off the app lock? Anyone who opens the app will then see your data.')){ writeUnlockClear(); lockSave(null); render(); toast('App lock is off'); } }, 'Turn off app lock'); }
 function lockDelay(v){ const c = lockCfg(); if (c){ c.delay = v; lockSave(c); toast('Saved'); } }
 function lockWriteDelay(v){ const c = lockCfg(); if (c){ c.writeDelay = +v; lockSave(c); writeUnlockClear(); toast('Saved'); } }
-function writeUnlockDelay(){ const c = lockCfg(); return c && c.writeDelay ? +c.writeDelay : 300; }
+function writeUnlockDelay(){ const c = lockCfg(); return 300; }
 function writeUnlockSet(){ writeUnlockedUntil = Date.now() + writeUnlockDelay() * 1000; }
 function writeUnlockActive(){ return !!lockCfg() && Date.now() < writeUnlockedUntil; }
 function writeUnlockClear(){ writeUnlockedUntil = 0; }
@@ -1594,7 +1597,8 @@ let writeGateBusy = false;
 function isWriteHandler(code){ return !!code && WRITE_HANDLER_RE.test(code); }
 function gateUserWrite(el, attr, ev){
   const code = el && el.getAttribute ? el.getAttribute(attr) : '';
-  if (!isWriteHandler(code) || !lockCfg() || writeGateBusy) return false;
+  if (!isWriteHandler(code) || !lockCfg()) return false;
+  if (writeGateBusy || $('lockscr')) { ev.preventDefault(); ev.stopImmediatePropagation(); return true; }
   ev.preventDefault(); ev.stopImmediatePropagation();
   const fn = attr === 'onclick' ? el.onclick : el.onchange;
   if (typeof fn !== 'function') return true;
@@ -1628,7 +1632,8 @@ function vLock(){
   return `<div class="panel"><h3><span>🔒</span> App lock <small>on</small></h3>
     <p class="note" style="margin-top:0">The app asks for your ${c.len}-digit PIN when it is opened, and again after you have been away from it for the time below. If you forget the PIN, the only way back in is to erase this device and restore from your backup.</p>
     <div class="field" style="min-width:0;margin-bottom:10px"><label>Lock again</label><select onchange="lockDelay(+this.value)">${[...LOCK_DELAYS].sort((a,b)=>a[1].localeCompare(b[1])).map(([v, l]) => `<option value="${v}" ${c.delay === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
-    <div class="field" style="min-width:0;margin-bottom:10px"><label>PIN for data changes</label><select onchange="lockWriteDelay(+this.value)">${[...WRITE_UNLOCK_DELAYS].sort((a,b)=>('Ask once, then allow changes for '+a[1]).localeCompare('Ask once, then allow changes for '+b[1])).map(([v, l]) => `<option value="${v}" ${writeUnlockDelay() === v ? 'selected' : ''}>Ask once, then allow changes for ${l}</option>`).join('')}</select></div>
+    <p class="note">Modification protection: On · 5-minute authentication session.</p>
+    ${bioPlugin() ? `<p><button class="loadbtn light" onclick="bioToggle()">Fingerprint: ${c.bio === false ? 'Off' : 'On'}</button></p>` : '<p class="note">Fingerprint unlock is available in the Android app. Use your PIN on the web.</p>'}
     <p style="display:flex;gap:8px;flex-wrap:wrap;margin:0"><button class="loadbtn" onclick="lockShow()">🔒 Lock now</button><button class="loadbtn light" onclick="lockChange()">Change PIN</button><button class="loadbtn danger" onclick="lockRemove()">Turn off</button></p></div>`;
 }
 document.addEventListener('visibilitychange', () => {      // lock again when the app has been away long enough
