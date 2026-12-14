@@ -2007,31 +2007,38 @@ function welcomeDone(){ welcomeSeenMem = true; try { localStorage.setItem(WELCOM
 function welcomeContent(){ return `<p class="note">Manage your money in one place.</p><ul style="text-align:left;line-height:1.65;padding-left:20px"><li><b>Dashboard:</b> view income, expenses and balance.</li><li><b>Transactions:</b> tap + to record income, expenses or investments.</li><li><b>Settings:</b> set budgets, categories and enable optional Salary, Cashflow and Inbox tabs.</li><li><b>Google Drive:</b> sync your ledger and check upload confirmation in Settings.</li><li><b>App Lock:</b> set a PIN and optionally enable device verification for privacy. Export JSON for an independent backup.</li><li><b>Install web app:</b> In Chrome, open the menu (⋮) and choose Install app or Add to Home screen, if available.</li></ul>`; }
 function welcomeAfterLogin(){ if(!welcomeSeen()) return welcomeReplay(true); if ($('sheet') || syncBusy || hist.closing){ setTimeout(() => { if(authGet() && !authGet().profileDone) welcomeAfterLogin(); },150); return; } if(authGet() && !authGet().profileDone) profileAsk(); }
 let welcomeNextTimer = null;
-let guideSetupPending = false, guideSetupObserver = null, guideSetupTimer = null;
+let guideSetupPending = false, guideSetupObserver = null, guideSetupTimer = null, guideSetupDue = 0;
 function stopGuideSetup(){
-  guideSetupPending = false;
+  guideSetupPending = false; guideSetupDue = 0;
   if (guideSetupObserver) guideSetupObserver.disconnect();
   guideSetupObserver = null; clearTimeout(guideSetupTimer);
 }
 function watchGuideSetup(){
   if (guideSetupObserver) guideSetupObserver.disconnect();
-  clearTimeout(guideSetupTimer);
+  guideSetupObserver = null; clearTimeout(guideSetupTimer);
   if (!guideSetupPending) return;
-  const guide = $('app_usage_guide'), end = $('guide_profile_end');
-  if (!guide || !end || !authGet() || authGet().profileDone){ stopGuideSetup(); return; }
-  guide.open = true;
-  // Poll while onboarding is active, including browsers without IntersectionObserver.
-  let visibleSince = 0;
+  if (!authGet() || authGet().profileDone){ stopGuideSetup(); return; }
   const check = () => {
-    if (!guideSetupPending || !guide.isConnected || ui.tab !== 'settings') return;
-    if (!authGet() || authGet().profileDone){ stopGuideSetup(); return; }
-    const r = end.getBoundingClientRect();
-    const visible = guide.open && r.height > 0 && r.top >= 0 && r.bottom <= window.innerHeight && !$('sheet') && !$('gate') && !$('lockscr') && !$('welcome_overlay') && !hist.closing && !syncBusy;
-    if (!visible) visibleSince = 0;
-    else if (!visibleSince) visibleSince = Date.now();
-    else if (Date.now() - visibleSince >= 800){ stopGuideSetup(); profileAsk(); return; }
-    guideSetupTimer = setTimeout(check, 150);
+    if (!guideSetupPending || !authGet() || authGet().profileDone){ stopGuideSetup(); return; }
+    const blocked = $('sheet') || $('gate') || $('lockscr') || $('welcome_overlay') || hist.closing || syncBusy || document.hidden;
+    if (guideSetupDue){
+      if (Date.now() >= guideSetupDue && !blocked){ stopGuideSetup(); profileAsk(); return; }
+    } else if (ui.tab === 'settings' && !blocked){
+      const guide = $('app_usage_guide'), end = $('guide_profile_end');
+      if (guide && end && guide.open){
+        const r = end.getBoundingClientRect();
+        if (r.height > 0 && r.top >= 0 && r.bottom <= window.innerHeight) guideSetupDue = Date.now() + 800;
+      }
+    }
+    guideSetupTimer = setTimeout(check, 100);
   };
+  const guide = $('app_usage_guide'), end = $('guide_profile_end');
+  if (!guideSetupDue && ui.tab === 'settings' && guide && end && typeof IntersectionObserver !== 'undefined'){
+    guideSetupObserver = new IntersectionObserver(entries => {
+      if (guideSetupPending && !guideSetupDue && ui.tab === 'settings' && guide.open && !document.hidden && !$('sheet') && !$('gate') && !$('lockscr') && !$('welcome_overlay') && !hist.closing && !syncBusy && entries.some(e => e.isIntersecting && e.intersectionRatio >= 1)) guideSetupDue = Date.now() + 800;
+    }, {threshold:1});
+    guideSetupObserver.observe(end);
+  }
   check();
 }
 function welcomeReplay(first = false){
