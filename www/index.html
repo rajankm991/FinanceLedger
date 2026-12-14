@@ -950,10 +950,6 @@ function vHome(){
       <div class="bar"><i style="width:${Math.min(100,M.income/tgt*100)}%;background:var(--brass)"></i></div></div>` : ''}
   </div>
 
-  <div class="dash-detail-switch" role="group" aria-label="Dashboard details">
-    <button type="button" aria-pressed="${ui.homeDetails!=='graphs'}" onclick="ui.homeDetails='tables';render()">Financial Summaries</button>
-    <button type="button" aria-pressed="${ui.homeDetails==='graphs'}" onclick="ui.homeDetails='graphs';render()">Graphs &amp; Analytics</button>
-  </div>
   ${ui.homeDetails!=='graphs' ? `
   <div class="panel"><h3><span>🗓️</span> Month-wise Summary <small>${y}</small></h3><div class="tscroll"><table class="year compact">
       <thead><tr><th>Month</th><th class="r">Income</th><th class="r">Expense</th><th class="r">Invest.</th><th class="r">Cashflow</th><th class="r">Balance</th><th class="r">Overall Balance</th></tr></thead><tbody>
@@ -997,6 +993,10 @@ function vHome(){
       [{name:'Balance',color:COL.savings,data:ann.map(a=>a.net)}], {h:170,label:'Annual trend'})}</div>
 
   `}
+  <div class="dash-detail-switch" role="group" aria-label="Dashboard details">
+    <button type="button" aria-pressed="${ui.homeDetails!=='graphs'}" onclick="ui.homeDetails='tables';render()">Financial Summaries</button>
+    <button type="button" aria-pressed="${ui.homeDetails==='graphs'}" onclick="ui.homeDetails='graphs';render()">Graphs &amp; Analytics</button>
+  </div>
   <div class="footnote">Stored privately on this device · <b>Settings</b> has Excel export and import</div>`;
 }
 
