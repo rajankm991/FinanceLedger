@@ -2066,7 +2066,7 @@ function gateHide(){ const g = $('gate'); if (g) g.remove(); document.body.class
 function logoutAsk(){
   const g = !!(syncCfg().on || (authGet() || {}).mode === 'google');
   sheet('Log out?', `<p class="note" style="margin-top:0;color:var(--ink-text);font-size:13px">Logging out <b>clears all data from this device</b> and returns to the sign-in screen.${g ? ' Your ledger stays safe in your Google Drive; sign in again to restore it.' : ' As a guest, this data cannot be recovered unless you exported a copy first.'}</p>
-    <p class="note" style="font-size:13px">Not logging out keeps your data on this device.</p>`,
+    <p class="note" style="font-size:13px">Logging out also resets App Lock, your saved PIN and fingerprint settings. Not logging out keeps your data on this device.</p>`,
     B('Cancel','light','closeSheet()') + B('Log out &amp; clear data','danger','logoutDo()'));
 }
 async function logoutDo(){
@@ -2076,6 +2076,8 @@ async function logoutDo(){
   }
   clearTimeout(syncTimer); syncSet({on: false, rt: '', linked: 0, base: 0, dirty: false, err: '', email: '', gname: ''}); devTok = null; clearDriveSession();
   try { localStorage.removeItem(AUTH_KEY); } catch(e){} authMem = null;
+  // Reset device-local security only after logout is confirmed.
+  lockSave(null); writeUnlockClear(); padClose(); lk.hiddenAt = 0;
   S = seedState(); ui.salFy = null; save();
   closeSheet(); ui.tab = 'home'; render(); gateShow();
 }
