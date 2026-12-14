@@ -834,6 +834,7 @@ function render(){
       pendingBulkBar.style.display = 'none'; pendingBulkBar.innerHTML = '';
       document.body.classList.remove('pending-bar-visible');
     }
+    if (guideSetupPending) watchGuideSetup();
     if (ui.tab==='ledger') drawTxn();
     if (ui.tab==='lending') drawCf();
     if (ui.tab==='cards') drawCc();
@@ -2006,6 +2007,33 @@ function welcomeDone(){ welcomeSeenMem = true; try { localStorage.setItem(WELCOM
 function welcomeContent(){ return `<p class="note">Manage your money in one place.</p><ul style="text-align:left;line-height:1.65;padding-left:20px"><li><b>Dashboard:</b> view income, expenses and balance.</li><li><b>Transactions:</b> tap + to record income, expenses or investments.</li><li><b>Settings:</b> set budgets, categories and enable optional Salary, Cashflow and Inbox tabs.</li><li><b>Google Drive:</b> sync your ledger and check upload confirmation in Settings.</li><li><b>App Lock:</b> set a PIN and optionally enable device verification for privacy. Export JSON for an independent backup.</li><li><b>Install web app:</b> In Chrome, open the menu (⋮) and choose Install app or Add to Home screen, if available.</li></ul>`; }
 function welcomeAfterLogin(){ if(!welcomeSeen()) return welcomeReplay(true); if ($('sheet') || syncBusy || hist.closing){ setTimeout(() => { if(authGet() && !authGet().profileDone) welcomeAfterLogin(); },150); return; } if(authGet() && !authGet().profileDone) profileAsk(); }
 let welcomeNextTimer = null;
+let guideSetupPending = false, guideSetupObserver = null, guideSetupTimer = null;
+function stopGuideSetup(){
+  guideSetupPending = false;
+  if (guideSetupObserver) guideSetupObserver.disconnect();
+  guideSetupObserver = null; clearTimeout(guideSetupTimer);
+}
+function watchGuideSetup(){
+  if (guideSetupObserver) guideSetupObserver.disconnect();
+  clearTimeout(guideSetupTimer);
+  if (!guideSetupPending) return;
+  const guide = $('app_usage_guide'), end = $('guide_profile_end');
+  if (!guide || !end || !authGet() || authGet().profileDone){ stopGuideSetup(); return; }
+  guide.open = true;
+  // Poll while onboarding is active, including browsers without IntersectionObserver.
+  let visibleSince = 0;
+  const check = () => {
+    if (!guideSetupPending || !guide.isConnected || ui.tab !== 'settings') return;
+    if (!authGet() || authGet().profileDone){ stopGuideSetup(); return; }
+    const r = end.getBoundingClientRect();
+    const visible = guide.open && r.height > 0 && r.top >= 0 && r.bottom <= window.innerHeight && !$('sheet') && !$('gate') && !$('lockscr') && !$('welcome_overlay') && !hist.closing && !syncBusy;
+    if (!visible) visibleSince = 0;
+    else if (!visibleSince) visibleSince = Date.now();
+    else if (Date.now() - visibleSince >= 800){ stopGuideSetup(); profileAsk(); return; }
+    guideSetupTimer = setTimeout(check, 150);
+  };
+  check();
+}
 function welcomeReplay(first = false){
   if ($('welcome_overlay')) return;
   const d = document.createElement('div'); d.id = 'welcome_overlay';
@@ -2019,7 +2047,7 @@ function welcomeFinish(read, first){
     if (!authGet()) return;
     if ($('sheet') || syncBusy || hist.closing){ welcomeNextTimer = setTimeout(next,150); return; }
     welcomeNextTimer = null;
-    if (read){ go('settings'); const guide = $('app_usage_guide'); if(guide){ guide.open = true; requestAnimationFrame(() => guide.scrollIntoView({block:'start',behavior:'smooth'})); } }
+    if (read){ stopGuideSetup(); go('settings'); const guide = $('app_usage_guide'); if(guide){ guide.open = true; guideSetupPending = !authGet().profileDone; watchGuideSetup(); requestAnimationFrame(() => guide.scrollIntoView({block:'start',behavior:'smooth'})); } }
     else if(first && !authGet().profileDone) profileAsk();
   };
   if (read || first) next();
@@ -2053,6 +2081,7 @@ async function logoutDo(){
 }
 /* right after signing in (Google or guest): ask for the profile details once; Google's name is filled in already */
 function profileAsk(){
+  stopGuideSetup();
   const s = S.settings;
   sheet('Set up your profile', `<p class="note" style="margin-top:0">These show across the app. You can change them any time in Settings.</p>
     <div class="field" style="min-width:0;margin-bottom:10px"><label>Name</label><input id="o_name" value="${esc(s.name)}" placeholder="Your name"></div>
@@ -2146,7 +2175,7 @@ function vSettings(){
 const buildId = () => { const m = document.querySelector('meta[name="build"]'); return m ? m.content : 'dev'; };
 function vGuide(){
   return `<details class="panel guide" id="app_usage_guide"><summary><span>📖</span> How to use this app <small>tap to read</small></summary>
-  ${authGet() && !authGet().profileDone ? '<p><button class="loadbtn" onclick="profileAsk()">Continue profile setup</button></p>' : ''}<p>Everything you type is saved on this device automatically.</p><p>In Google Drive sync, the last successful upload time, revision and file ID are recorded only after Google acknowledges an upload. Pending or failed changes are shown separately. A green connection light alone does not confirm an upload.</p>
+  <p>Everything you type is saved on this device automatically.</p><p>In Google Drive sync, the last successful upload time, revision and file ID are recorded only after Google acknowledges an upload. Pending or failed changes are shown separately. A green connection light alone does not confirm an upload.</p>
   <h4>1 · Start</h4>
   <ul><li>Choose <b>Guest</b> (data stays on this device) or <b>Google</b> (a copy can be synced to your Drive).</li>
   <li><b>Settings → User profile</b>: set your name, currency and monthly income target. <b>Settings → Budget &amp; Categories</b>: add your categories.</li>
@@ -2187,6 +2216,7 @@ function vGuide(){
   <ul><li><b>Settings → Export to Excel</b> (five ledger sheets with live formulas; not a full backup) or <b>Export to JSON</b> (full backup). <b>Import</b> brings an edited file back. Google users can also save to Drive.</li>
   <li>Excel includes calculation expressions and recurring repeat days. Edit the numeric Amount if changing a calculation; the expression is reference text. Inbox, Daily Card Expense, recurrence history and device preferences are not fully restored by Excel. Use JSON for ledger backups. In Excel keep the header names and add rows right under the last row, with real Excel dates. A Cashflow line has Type <b>Cashflow</b>, <b>Cashflow</b> = Given or Received, and a <b>Person</b> (a Received amount is negative).</li>
   <li><b>App lock</b> (Settings): set a PIN, then enable Fingerprint on Android or Device verification (Chrome) on HTTPS with a supported authenticator. Biometrics are requested first; PIN fallback is available. Modification authorization lasts five minutes. Chrome may use a device PIN or face verification. <b>Clear everything</b> cannot be undone, so export first.</li></ul>
+  ${authGet() && !authGet().profileDone ? '<div id="guide_profile_end" aria-hidden="true" style="height:1px;pointer-events:none"></div>' : ''}
   </details>`;
 }
 function vAbout(){
@@ -2211,7 +2241,12 @@ function sheet(title, body, acts){
   document.body.appendChild(d); document.body.classList.add('sheet-open');     // the floating bars hide while a form is open, so they never cover its buttons
   try { if (hist.closing) hist.reopen = true; else if (!(history.state && history.state.sheet)) history.pushState({sheet:1}, ''); } catch(e){}   // one history entry per open form, so Back closes the form
 }
-function dropSheet(){ const s=$('sheet'); if (s) s.remove(); document.body.classList.remove('sheet-open'); }
+function dropSheet(){
+  const s=$('sheet');
+  const dismissedProfile = s && s.querySelector('#o_name') && authGet() && !authGet().profileDone;
+  if (s) s.remove(); document.body.classList.remove('sheet-open');
+  if (dismissedProfile) setTimeout(() => { if (authGet() && !authGet().profileDone && !$('sheet') && !$('gate')) welcomeReplay(true); }, 0);
+}
 function closeSheet(){
   if (!$('sheet')) return; dropSheet();
   try { if (history.state && history.state.sheet){ hist.closing = true; history.back(); } } catch(e){}
