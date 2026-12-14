@@ -779,9 +779,11 @@ function delta(cur, prev, upGood, label){
     } else d = JSON.parse(host.dataset.tt);
     const t = el(); t.innerHTML = `<b>${esc(d.h)}</b>` + d.r.map(r => `<div><i style="background:${esc(r[1])}"></i>${esc(r[0])}<span>${esc(r[2])}</span></div>`).join('');
     t.classList.add('on'); last = host;
-    const w = t.offsetWidth, h = t.offsetHeight; let x = e.clientX + 14, y = e.clientY + 14;
-    if (x + w > innerWidth - 6) x = e.clientX - w - 14; if (y + h > innerHeight - 6) y = e.clientY - h - 14;
-    t.style.left = Math.max(6, x) + 'px'; t.style.top = Math.max(6, y) + 'px';
+    const w = t.offsetWidth, h = t.offsetHeight;
+    const x = Math.max(6, Math.min(innerWidth - w - 6, e.clientX - w / 2));
+    const above = e.clientY - h - 14;
+    const y = above >= 6 ? above : Math.max(6, Math.min(innerHeight - h - 6, e.clientY + 14));
+    t.style.left = x + 'px'; t.style.top = y + 'px';
   }
   document.addEventListener('pointermove', show); document.addEventListener('pointerdown', show);
   document.addEventListener('pointerup', e => { if (e.pointerType === 'touch') setTimeout(hide, 1500); });
@@ -950,6 +952,10 @@ function vHome(){
       <div class="bar"><i style="width:${Math.min(100,M.income/tgt*100)}%;background:var(--brass)"></i></div></div>` : ''}
   </div>
 
+  <div class="dash-detail-switch" role="group" aria-label="Dashboard details">
+    <button type="button" aria-pressed="${ui.homeDetails!=='graphs'}" onclick="ui.homeDetails='tables';render()">Financial Summaries</button>
+    <button type="button" aria-pressed="${ui.homeDetails==='graphs'}" onclick="ui.homeDetails='graphs';render()">Graphs &amp; Analytics</button>
+  </div>
   ${ui.homeDetails!=='graphs' ? `
   <div class="panel"><h3><span>🗓️</span> Month-wise Summary <small>${y}</small></h3><div class="tscroll"><table class="year compact">
       <thead><tr><th>Month</th><th class="r">Income</th><th class="r">Expense</th><th class="r">Invest.</th><th class="r">Cashflow</th><th class="r">Balance</th><th class="r">Overall Balance</th></tr></thead><tbody>
@@ -993,10 +999,6 @@ function vHome(){
       [{name:'Balance',color:COL.savings,data:ann.map(a=>a.net)}], {h:170,label:'Annual trend'})}</div>
 
   `}
-  <div class="dash-detail-switch" role="group" aria-label="Dashboard details">
-    <button type="button" aria-pressed="${ui.homeDetails!=='graphs'}" onclick="ui.homeDetails='tables';render()">Financial Summaries</button>
-    <button type="button" aria-pressed="${ui.homeDetails==='graphs'}" onclick="ui.homeDetails='graphs';render()">Graphs &amp; Analytics</button>
-  </div>
   <div class="footnote">Stored privately on this device · <b>Settings</b> has Excel export and import</div>`;
 }
 
