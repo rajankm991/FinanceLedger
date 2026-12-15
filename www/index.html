@@ -1997,7 +1997,7 @@ function vAccount(){
   const rows = a.mode === 'google'
     ? [['☁️', 'Signed in with Google', esc(a.email || c.email || 'Google account')], ['🔒', 'Kept in your Drive', "Your ledger is saved in this Google account's Drive. You stay signed in until you log out."]]
     : [['📱', 'Stored on this device only', 'Your data does not leave this phone' + (c.on && c.email ? ` (Drive backup is linked to <b>${esc(c.email)}</b>)` : '') + '.'], ['💾', 'Keep a backup', 'Export to Excel or JSON now and then. You stay in guest mode until you log out.']];
-  return `<div class="panel acct"><div class="acct-hero"><div class="acct-av">${esc(pLetter)}</div>
+  return `<div class="panel acct"><div class="acct-hero"><div class="acct-av">${av}</div>
     <div class="acct-id"><div class="acct-name">${esc(pName || 'Your profile')}</div><span class="acct-chip">${a.mode === 'google' ? '✓ Google account' : 'Guest mode'}</span>${a.email ? `<div class="acct-email">${esc(a.email)}</div>` : ''}</div></div>
     <div class="acct-body">${rows.map(r => `<div class="acct-row"><span class="acct-ic" aria-hidden="true">${r[0]}</span><div><b>${r[1]}</b><span>${r[2]}</span></div></div>`).join('')}
     ${vSync(true)}<button class="loadbtn danger acct-out" onclick="logoutAsk()">⎋ Log out</button></div></div>`;
@@ -5496,7 +5496,9 @@ body .fab{background:#6547c7!important;color:#fff!important;border-radius:16px!i
 @media(min-width:760px) and (hover:hover) and (pointer:fine){body .grid2{gap:16px!important}}
 @media(max-width:759px){body .topbar{padding:12px!important;border-radius:16px!important}body .panel{padding:12px!important;border-radius:16px!important}body .kpi{padding:10px!important;border-radius:14px!important}body .kpi-row{gap:8px!important}body nav#tabs{border-radius:16px 16px 0 0!important}body .kpi .num{font-size:19px!important}}
 </style>
+<style id="matching-settings-profile-avatar">
+body .panel.acct .acct-av{background:#6547c7!important;color:#fff!important;box-shadow:0 2px 8px rgba(0,0,0,.28)}
+</style>
 </body>
 </html>
-
 
