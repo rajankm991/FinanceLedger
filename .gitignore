@@ -1,0 +1,19 @@
+node_modules/
+android/
+# never commit signing keys or passwords
+*.jks
+*.keystore
+keystore*.b64
+*.b64
+play-service-account*.json
+_site/
+dist/
+*.apk
+*.aab
+__pycache__/
+
+# Recreated by scripts/generate-assets.py; keep only native XML sources.
+resources/android/res/mipmap-*/
+.env
+.env.*
+.DS_Store
