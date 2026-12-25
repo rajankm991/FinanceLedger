@@ -1,0 +1,26 @@
+{
+  "name": "finance-ledger",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Finance Ledger Android app (Capacitor wrapper around www/index.html)",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "apk": "npm run assets && node scripts/prepare-android.js debug && node scripts/run-gradle.js assembleDebug",
+    "aab": "npm run assets && node scripts/prepare-android.js release && node scripts/run-gradle.js bundleRelease",
+    "assets": "python3 scripts/generate-assets.py",
+    "verify": "node scripts/verify-project.js",
+    "verify:source": "node scripts/verify-project.js --public-source"
+  },
+  "dependencies": {
+    "@capacitor/android": "^8.0.0",
+    "@capacitor/core": "^8.0.0",
+    "@capacitor/app": "^8.1.2",
+    "@capacitor/filesystem": "^8.0.0",
+    "@capacitor/share": "^8.0.0"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^8.0.0"
+  }
+}
