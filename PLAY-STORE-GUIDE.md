@@ -27,7 +27,7 @@ The release workflow signs the generated AAB on the runner. Keep original signin
 
 Deploy the web app via **Publish web version (GitHub Pages)**. The workflow publishes `/privacy-policy.html` from `docs/privacy-policy.html`. Use the actual HTTPS public URL in Play Console and ensure the policy accurately reflects the app's current data handling and optional notification access. The web privacy page and policy alias are verified to match.
 
-Use `www/icon-512.png` as the current app icon. The previous archive includes historical store listing text, feature graphic, and screenshots; these are for reference only, not required in GitHub. Capture current desktop/mobile/Android UI and prepare up-to-date screenshots and listing text before submission.
+Use `www/icon-512.png` as the current app icon. Capture the current desktop/mobile/Android UI and prepare up-to-date listing text and screenshots; historical store artwork is not needed to build the app.
 
 ## 4. Build and release
 

@@ -1,13 +1,13 @@
 # Finance Ledger — GitHub-ready source
 
-Personal finance ledger for desktop/mobile web, installable PWA and Android (Capacitor). Application ID: `com.rkm.financeledger.app`. Keep that ID unchanged when updating an existing installation.
+Personal finance ledger for web, PWA and Android (Capacitor). Application ID: `com.rkm.financeledger.app`. Keep that ID unchanged when updating an existing installation.
 
 ## 1. Before uploading
 
-1. Export a **JSON backup** from the installed app; keep it somewhere private. Excel is useful for editing and reporting, but JSON is the complete ledger backup.
-2. Extract this archive. Upload the **contents** of `FinanceLedger-main/` to the root of your existing GitHub repository, including the hidden `.github/` folder and `.gitignore`. Do not upload a ZIP as the app source or nest a second project folder.
-3. Configure the build secrets below before committing the clean source. Delete obsolete tracked files listed in the separate audit report. Removing them from the new archive alone does not remove them from GitHub.
-4. Keep the old archive privately until the new app is built, tested and your data is restored. Do not upload the old debug key, old OAuth credential, backups, APKs, AABs, or `node_modules/`.
+1. Export a private **JSON backup** from the installed app; Excel is for editing/reporting.
+2. Extract and upload the **contents** of `FinanceLedger-main/` to your existing repository root, including `.github/` and `.gitignore`. Do not upload the ZIP or nest the folder.
+3. Configure secrets before committing. Remove old tracked APK/AABs, keys, generated builds and historical manuals; uploading clean source does not delete old files.
+4. Keep the old archive privately until tested. Never commit keys, secrets, backups, APKs/AABs or `node_modules/`.
 
 ### GitHub Actions secrets and variables
 
@@ -33,7 +33,7 @@ In your repository, open **Settings → Secrets and variables → Actions**.
 | Android test | Build Android APK (for your own phone) | `FinanceLedger.apk` (Lite) and `FinanceLedger-Full.apk` (notification capture). |
 | Production Play | Release to Google Play | Signed AAB; manual dispatch or version tag, with production secrets configured. |
 
-Push to your existing main/master branch or run the relevant workflow manually. The APK and Pages workflows regenerate branding assets, stamp the build/cache ID, validate the project and then build or deploy. A fresh GitHub build is required after changes. Do not uninstall an installed app merely to force an update; export JSON first and confirm package/signing compatibility.
+Push to your existing main/master branch or run the relevant workflow manually. Workflows regenerate branding, stamp build/cache IDs and validate the project. Run a fresh build after changes. Export JSON and confirm package/signing compatibility before uninstalling.
 
 ### Local development
 
@@ -48,18 +48,25 @@ npm run apk
 npm run aab
 ```
 
-The local build uses your standard local debug key. To reuse the same key on a clean machine set `FINANCE_DEBUG_KEYSTORE_PATH` to your private key file before the build. The script will not overwrite a differing existing local key. For a private Android build needing Drive, run `node scripts/inject-google.js` with credentials supplied in the environment **only in a private build copy**; never commit the resulting HTML. Normal `npm run verify` checks the locally built source while `npm run verify:source` additionally verifies there is no embedded Android credential or debug key in the GitHub source.
+The APK build uses your local debug key. On macOS/Linux, prefix the APK command with `NOTIF_CAPTURE=0` for Lite. Use the signed production workflow for Play AABs. To reuse the same key on a clean machine set `FINANCE_DEBUG_KEYSTORE_PATH` to your private key file before the build. The script will not overwrite a differing existing local key. For a private Android build needing Drive, run `node scripts/inject-google.js` with credentials supplied in the environment **only in a private build copy**; never commit the resulting HTML. Normal `npm run verify` checks the locally built source while `npm run verify:source` additionally verifies there is no embedded Android credential or debug key in the GitHub source.
 
-To preview the web app locally, serve `www/` using a local HTTP server (e.g. `python3 -m http.server 8080 --directory www` from the root). Chrome's install option is available on supported secure origins. For web Google sign-in use the configured HTTPS origin.
+Preview: `python3 -m http.server 8080 --directory www` from the root. Use a supported secure origin for Chrome installation and the configured HTTPS origin for Google sign-in.
 
-## 3. Current app features
+## 3. Using the app
 
-- Dashboard: selected month/year metrics, financial summaries and Graphs & Analytics, selected-row highlights, all-time balances, eight all-years tiles in a 4×2 desktop grid.
-- Desktop: click the sidebar logo to toggle expanded/compact mode; collapsed tabs and Add use transparent hover. The mobile layout and bottom navigation remain separate. Light, Dark and System settings are supported.
-- Transactions: date grouping option, filters, editable entries, calculation expressions, repeating categories, cashflow, and card/inbox approvals. Numeric fields accept decimals. Inbox notifications require explicit permission and only work in the Full Android build.
-- Salary: use Update current salary or Add month; edit Description, Monthly and Annualized. The two amounts are linked. Select Add, Deduct or CTC only for custom components; remove standard or custom rows with ×. Restore standard rows when needed. Standard labels/amounts are editable and their established calculation categories stay fixed. Removed rows contribute zero; the editor requires at least one positive cash earning before saving. The saved salary revision can take effect later and retain the one-off bonus from a previously recorded month. The automatic Salary-to-Transactions option uses monthly take-home.
-- Excel: export, edit valid inputs and import. Keep original column headings. The FL Custom Salary Rows worksheet takes Record (Month/Revision), Effective month, Description, Treatment and Annualized amount. Monthly is calculated; matching parent records are required. Removed standard components persist in the corresponding salary tables; the stored component keys are metadata. An edited nonzero numeric amount restores a previously removed standard row on import. Older Excel files keep matching saved custom/removed metadata where the new columns/sheet are absent. Invalid recognized input blocks import, and a local recovery checkpoint is saved before successful replacement.
-- Security/settings: guest or Google sign-in, optional app lock with PIN/biometric fallback, local/Drive backup, import recovery, settings and help. Never rely on a browser cache as a backup.
+See **Settings → How to use this app** for the full guide.
+
+- **Dashboard:** choose year/month; tap tiles, table dates/amounts or category rows to filter Transactions. Balance and ratio tiles show all types. Overall Balance and Running net include earlier entries through the period end; Given/Received are separate filters. Tables use transparent data rows, bold current-period markers and green hover.
+- **Navigation:** desktop sidebar expands on hover; click the logo to pin/collapse. Mobile uses bottom tabs. Use + Add transaction or the draggable floating +. Choose your tabs starts with all optional tabs checked; Save & continue enables them. Skip leaves them off. Settings controls tabs, profile, display size and appearance.
+- **Transactions:** choose All, Cashflow, Expense, Income or Investment. Search, sort, group by date, copy, edit or delete. Cashflow uses Person and Given/Received. Net zero may include offsetting balances; check individual people. Full Android supports optional notification capture; Lite and web do not.
+- **Salary:** edit descriptions, amounts and Add/Deduct/CTC-only treatment, reorder or delete rows, or add custom rows. CTC-only Monthly and gray subtotals are calculated. In-hand = cash earnings − deductions; annual gross compensation includes company PF, annual total compensation adds annual incentive, and CTC adds other benefits. One-off bonuses are not multiplied by 12.
+- **Backup:** JSON restores the full ledger including Inbox, not device PIN, theme or sign-in. Excel provides editable reports. Review validation, duplicates and balance preview; imports require a verified local recovery backup. Export external JSON before logout, clearing data or upgrading.
+
+### Excel and compatibility
+
+Keep headers and real Excel dates; add rows below existing entries. Edit numeric Amount (stale calculator expressions clear). Salary/Settings treatment and descriptions are editable; Company PF and Other Deduction are independent. For FL Custom Salary Rows, match the parent Month/Revision and edit Annualized; Monthly is calculated. Keep row-order and removed-component metadata; older files retain matching saved metadata. Formula totals are ignored on import.
+
+Legacy salary components remain compatible, including Medical allowance, Advance statutory and Internet allowance. Matching legacy company PF or Other Deduction rows migrate to their dedicated fields without double counting. Professional tax and one-off bonus remain optional.
 
 ## 4. Project map
 
@@ -75,4 +82,4 @@ To preview the web app locally, serve `www/` using a local HTTP server (e.g. `py
 | `package.json`, `capacitor.config.json` | Dependency, build and native app configuration |
 | `INTER-LICENSE.txt` | Required license for embedded Inter font |
 
-The separate audit report records deleted files, changed files, preserved dependencies and verification limits. Old screenshots and the historical Word manual are not required by any build. Use fresh screenshots and the current source text for Play Console. Run the relevant GitHub workflow, verify the installed APK and web layout, and confirm backups and Drive sign-in on your actual devices before a release.
+Keep all 34 files. After deploying, test the actual web/Android install, Drive sign-in, recovery and notifications before release.
