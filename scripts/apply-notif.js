@@ -47,7 +47,6 @@ if (!lite && !xml.includes('.NotifListener')) {
     </application>`;
   if (!xml.includes('</application>')) { console.error('AndroidManifest.xml has no </application>'); process.exit(1); }
   xml = xml.replace('</application>', svc);
-  fs.writeFileSync(mf, xml);
 }
 fs.writeFileSync(mf, xml);
 console.log('Biometric lock added; notification capture: ' + !lite);
