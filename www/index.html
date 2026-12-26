@@ -52,7 +52,7 @@
 })();
 </script>
 <meta name="theme-color" content="#f3f6fb">
-<meta name="build" content="local-1efb3236d3b5">
+<meta name="build" content="local-d328a04950d2">
 <title>Finance Ledger</title>
 <link rel="manifest" href="./manifest.json">
 <link rel="icon" href="icon-192.png">
@@ -2465,11 +2465,12 @@ function vAccount(){
   const av = profileSvg(esc(pLetter)).replace(/pa(Bg|Gold|Blue)/g, 'pb$1');
   const rows = a.mode === 'google'
     ? [['☁️', 'Google Drive', 'Check upload status below to verify your backup.']]
-    : [['📱', 'Local storage', 'Export JSON regularly.']];
+    : [['📱', 'Local storage : Stored on this device only', 'Keep a backup regularly if you log out.']];
   return `<div class="panel acct"><div class="acct-hero"><div class="acct-av">${av}</div>
-    <div class="acct-id"><div class="acct-name">${esc(pName || 'Your profile')}</div><span class="acct-chip">${a.mode === 'google' ? '✓ Google account' : 'Guest mode'}</span>${a.email ? `<div class="acct-email">${esc(a.email)}</div>` : ''}</div></div>
+    <div class="acct-id"><div class="acct-name">${esc(pName || 'Your profile')}</div><span class="acct-chip">${a.mode === 'google' ? '✓ Google account' : 'Guest mode'}</span>${a.email ? `<div class="acct-email">${esc(a.email)}</div>` : ''}</div>
+    <button type="button" class="loadbtn danger acct-out" onclick="logoutAsk()">⎋ Log out</button></div>
     <div class="acct-body">${rows.map(r => `<div class="acct-row"><span class="acct-ic" aria-hidden="true">${r[0]}</span><div><b>${r[1]}</b><span>${r[2]}</span></div></div>`).join('')}
-    ${vSync()}<button class="loadbtn danger acct-out" onclick="logoutAsk()">⎋ Log out</button></div></div>`;
+    ${vSync()}</div></div>`;
 }
 const WELCOME_KEY = 'rfm_welcome_seen_v2';
 let welcomeSeenMem = false;
@@ -2700,7 +2701,7 @@ function vGuide(){
 function vAbout(){
   return `<div class="panel"><h3><span>ℹ️</span> About this version</h3>
     <p class="note" style="margin-top:0">${isNative() ? 'Android app' : 'Web app'} · build <b class="mono">${esc(buildId())}</b></p>
-    <p class="note">Transfer between devices using Drive or JSON.</p>
+    <p class="note">Use Export and Import to move it between devices..</p>
     ${isNative() ? `<p class="note">Back button: ${hw.status === 'ok' ? '✓ handled by the app' : 'Unavailable — Back may close the app'}</p>` : ''}
     ${isNative() ? '' : `<p style="margin:0"><button class="loadbtn light" onclick="reloadLatest()">↻ Load the newest version</button></p>`}</div>`;
 }
@@ -3041,7 +3042,7 @@ function importJSON(f){
 function resetAsk(){
   const on = !!syncCfg().on, n = S.transactions.filter(t => !t.cf).length, l = S.transactions.filter(t => t.cf).length, sl = S.salary.length;
   sheet('⚠ Clear everything?', `<div style="background:var(--red-tint);border:1px solid var(--red);border-radius:10px;padding:10px 12px;color:var(--red);font-size:13px;font-weight:700;margin-bottom:10px">This permanently deletes all your data. It cannot be undone.</div>
-    <p class="note" style="margin-top:0;color:var(--ink-text);font-size:13px">You will lose ${n} transaction${n === 1 ? '' : 's'}, ${l} cashflow entr${l === 1 ? 'y' : 'ies'}, ${sl} salary month${sl === 1 ? '' : 's'}, plus your categories, budgets and profile.${on ? ' <b class="neg">Google Drive sync is on, so the empty ledger will also replace the backup in your Drive.</b>' : ''}</p>
+    <p class="note" style="margin-top:0;color:var(--ink-text);font-size:12px">You will lose ${n} transaction${n === 1 ? '' : 's'}, ${l} cashflow entr${l === 1 ? 'y' : 'ies'}, ${sl} salary month${sl === 1 ? '' : 's'}, plus your categories, budgets and profile.${on ? ' <b class="neg">Google Drive sync is on, so the empty ledger will also replace the backup in your Drive.</b>' : ''}</p>
     <p class="note" style="font-size:13px">Tip: export a backup first.</p>
     <div class="field" style="min-width:0"><label>Type DELETE to confirm</label><input id="r_conf" autocomplete="off" autocapitalize="characters" placeholder="DELETE"></div>`,
     B('Cancel','light','closeSheet()') + B('Export backup','light','exportJSON()') + B('Clear everything','danger','resetGo()'));
@@ -4047,7 +4048,7 @@ function syncStatus(){
 function vSync(){
   const on = syncOn();
   return `<div class="acct-sync"><h3 class="acct-sync-title"><span>☁</span> Google Drive Sync <span class="acct-connection" id="acct_connection" role="status">Checking…</span></h3>
-    <p class="note" style="margin-top:0">Keep Finance_Ledger_Sync.json unchanged. Resolve conflicts with Sync now.</p>
+    <p class="note" style="margin-top:0">Keeps copy of your ledger in your own Google Drive (file Finance_Ledger_Sync.json in My Drive) unchanged. Resolve conflicts with Sync now.</p>
     <p class="note" id="drive_upload_status" role="status" style="margin:0">${syncStatus()}</p>
     <p class="acct-sync-actions">${on ? `<button class="loadbtn" onclick="syncRun({interactive:true})">🔄 Sync now</button><button class="loadbtn light" onclick="syncTurnOff()">Turn off</button>` : `<button class="loadbtn" onclick="syncTurnOn()">☁ Sign in with Google</button>`}</p>
     <label style="display:block;margin:10px 0 4px">Google reconnection mode</label>
@@ -5486,7 +5487,7 @@ nav .nav-profile .profile-icon svg{width:100%;height:100%;display:block}
 .acct-hero{display:flex;align-items:center;gap:14px;padding:18px 16px 16px;background:linear-gradient(135deg,#000048 0%,#12307A 100%);color:#fff}
 .acct-av{width:68px;height:68px;flex:0 0 68px;border-radius:18px;background:#fff;overflow:hidden;box-shadow:0 0 0 3px rgba(255,255,255,.25),0 6px 18px rgba(0,0,40,.35)}
 .acct-av svg{width:100%;height:100%;display:block}
-.acct-id{min-width:0}
+.acct-id{min-width:0;flex:1 1 auto}
 .acct-name{font-weight:800;font-size:20px;letter-spacing:-.02em;line-height:1.2;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .acct-chip{display:inline-block;margin-top:6px;padding:3px 10px;border-radius:999px;background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.28);font-size:11.5px;font-weight:700}
 .acct-body{padding:6px 16px 16px}
@@ -5494,8 +5495,6 @@ nav .nav-profile .profile-icon svg{width:100%;height:100%;display:block}
 .acct-ic{width:34px;height:34px;flex:0 0 34px;border-radius:10px;background:#EAF5FC;display:flex;align-items:center;justify-content:center;font-size:16px}
 .acct-row b{display:block;font-size:13.5px;color:var(--ink-text);margin-bottom:2px;word-break:break-word}
 .acct-row span:not(.acct-ic){display:block;font-size:12.5px;line-height:1.5;color:var(--muted);word-break:break-word}
-.acct-out{width:100%;margin-top:14px;min-height:46px}
-@media (min-width:760px){.acct-out{width:auto}}
 </style>
 <style id="web-app-ux-v1">
 /* ==========================================================================
@@ -6194,7 +6193,14 @@ body #view .dash-detail-switch button:focus-visible{outline:2px solid #3E8FCD;ou
 .panel.acct .acct-sync-actions button{flex:1;min-width:0;min-height:44px;white-space:normal}
 .panel.acct #google_reconnect_mode{width:100%;min-height:44px;box-sizing:border-box;border:1px solid #dce2e9!important;border-radius:12px!important;background-color:#fff!important;color:#142b40!important;font:700 13px var(--sans);padding:10px 14px;box-shadow:0 2px 5px rgba(30,55,85,.05);appearance:auto;-webkit-appearance:menulist;cursor:pointer}
 .panel.acct #google_reconnect_mode:focus-visible{outline:2px solid #3566ae;outline-offset:2px}
-.panel.acct .acct-out{width:100%!important;margin-top:16px;min-height:46px;color:#a32626!important;background:#fff!important;border:1px solid #dce2e9!important}
+.panel.acct .acct-hero .acct-out{flex:0 0 auto;width:auto!important;margin:0 0 0 auto;min-height:44px;min-width:0;padding:8px 14px;white-space:nowrap;color:#a32626!important;background:#fff!important;border:1px solid #dce2e9!important}
+@media(max-width:480px){
+  .panel.acct .acct-hero{gap:8px;padding:12px}
+  .panel.acct .acct-av{width:42px;height:42px;flex-basis:42px;border-radius:10px}
+  .panel.acct .acct-name{font-size:17px}
+  .panel.acct .acct-chip{font-size:12px}
+  .panel.acct .acct-hero .acct-out{padding:8px 9px;font-size:12px}
+}
 </style>
 <style id="metro-ledger-theme">
 /* Metro ledger: presentation only */
@@ -6260,7 +6266,7 @@ body .mono,body .num,body .val,body table,body #uiz_txt{font-variant-numeric:tab
 body .field label,body .note,body .footnote,body .kpi .lbl{color:var(--fl-muted)}
 body .field input,body .field select,body .field .val{color:var(--fl-text)!important}
 body .loadbtn.light{color:var(--fl-accent-text)!important;background:var(--fl-surface)!important;border-color:var(--fl-line)!important}
-body .loadbtn.danger,body .panel.acct .acct-out{color:var(--red)!important;background:var(--red-tint)!important;border-color:var(--fl-line)!important}
+body .loadbtn.danger,body .panel.acct .acct-hero .acct-out{color:var(--red)!important;background:var(--red-tint)!important;border-color:var(--fl-line)!important}
 body .panel.acct #drive_upload_status,body .panel.acct #google_reconnect_mode{background:var(--fl-soft)!important;color:var(--fl-text)!important;border-color:var(--fl-line)!important}
 body .panel.acct .acct-connection{color:var(--red)!important}
 body .panel.acct .acct-connection.connected{color:var(--green)!important}
