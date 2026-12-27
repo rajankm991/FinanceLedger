@@ -52,7 +52,7 @@
 })();
 </script>
 <meta name="theme-color" content="#f3f6fb">
-<meta name="build" content="local-d328a04950d2">
+<meta name="build" content="local-685e13283261">
 <title>Finance Ledger</title>
 <link rel="manifest" href="./manifest.json">
 <link rel="icon" href="icon-192.png">
@@ -524,6 +524,10 @@ const PAY = ['', 'UPI', 'Net Banking', 'Credit Card', 'Cash', 'Debit Card', 'Che
 const CC_TYPES = ['Credit Card', 'Debit Card', 'Cash'], CC_MODES = ['UPI', 'Online', 'POS / Swipe', 'EMI', 'Cash', 'Other'], CC_CB = [0, 1, 5];   // starting choices of the Cards tab; you can add your own
 const COL = { income:'#1F7A5C', expense:'#D9737E', invest:'#E8B93A', savings:'#6B4E9E', cash:'#2E7D9A' };
 const storageOK = (() => { try { localStorage.setItem('__t','1'); localStorage.removeItem('__t'); return true; } catch(e){ return false; } })();
+const CAT_KINDS=['Expense','Income','Both'];
+const catAllows=(c,kind)=>!!c&&(c.kind===kind||(c.kind==='Both'&&['Expense','Income'].includes(kind)));
+const catKindLabel=kind=>kind==='Both'?'Both (Income & Expense)':kind;
+const catKindOptions=kind=>CAT_KINDS.map(k=>`<option value="${k}" ${k===kind?'selected':''}>${esc(catKindLabel(k))}</option>`).join('');
 const CF_NAME = 'Cashflow';   // category used by every Cashflow row in Transactions
 /* ---------- Cashflow entries live in Transactions (one store, all real data) ----------
    Every Given / Received entry is ONE real row of S.transactions:  {..., type:'Cashflow', category:'Cashflow', cf:'Given'|'Received', name:'Person', amount:+given / -received}
@@ -729,7 +733,7 @@ function sanitize(d){
   if (!isObj(d)) return {data: null, dropped: 1};
   const out = {...d};
   out.settings = {...SEED.settings, ...(isObj(d.settings) ? d.settings : {})}; out.settings.currency = str(out.settings.currency) || '₹'; out.settings.name = str(out.settings.name); out.settings.incomeTarget = num(out.settings.incomeTarget) || 0;
-  if (Array.isArray(d.categories)){ out.categories = d.categories.filter(c => isObj(c) && str(c.name).trim()).map(c => ({...c, name: str(c.name), kind: c.kind === 'Income' ? 'Income' : 'Expense', budget: num(c.budget) || 0, monthly: c.kind !== 'Income' && c.monthly === true, monthlyDay: Math.min(31, Math.max(1, Math.trunc(Number(c.monthlyDay)||1))), monthlyLast: /^\d{4}-\d{2}$/.test(str(c.monthlyLast)) ? str(c.monthlyLast) : ''})); dropped += d.categories.length - out.categories.length; }
+  if (Array.isArray(d.categories)){ out.categories = d.categories.filter(c => isObj(c) && str(c.name).trim()).map(c => ({...c, name: str(c.name), kind: CAT_KINDS.includes(c.kind) ? c.kind : 'Expense', budget: num(c.budget) || 0, monthly: c.kind !== 'Income' && c.monthly === true, monthlyDay: Math.min(31, Math.max(1, Math.trunc(Number(c.monthlyDay)||1))), monthlyLast: /^\d{4}-\d{2}$/.test(str(c.monthlyLast)) ? str(c.monthlyLast) : ''})); dropped += d.categories.length - out.categories.length; }
   else { out.categories = JSON.parse(JSON.stringify(SEED.categories)); dropped++; }
   const DATE = {test: v => !!storedDate(v)};
   const list = (arr, ok, fix) => { if (!Array.isArray(arr)) return []; const r = arr.filter(x => isObj(x) && ok(x)).map(fix); dropped += arr.length - r.length; return r; };
@@ -824,7 +828,7 @@ function years(){
   return [...ys].filter(y=>y>0).sort((a,b)=>b-a);
 }
 const opts = (arr, sel) => { const a=[...arr], blank=a.filter(o=>o===''), actions=a.filter(o=>String(o).startsWith('__')), normal=a.filter(o=>o!==''&&!String(o).startsWith('__')).sort((x,y)=>String(x).localeCompare(String(y),undefined,{sensitivity:'base',numeric:true})); return [...blank,...normal,...actions].map(o => `<option value="${esc(o)}" ${String(o)===String(sel)?'selected':''}>${esc(o)||'—'}</option>`).join(''); };
-const catNames = kind => S.categories.filter(c => c.kind===kind).map(c=>c.name).sort();
+const catNames = kind => [...new Set(S.categories.filter(c => catAllows(c,kind)).map(c=>c.name))].sort();
 
 /* ---------- charts (plain SVG, work offline) ---------- */
 function niceScale(min, max){
@@ -1244,7 +1248,7 @@ function pickPerson(n){   // tap a person: show all their entries in Transaction
 }
 function vLedger(){
   const type = ui.f.type;
-  const allCats = [...new Set([...S.categories.filter(c=>txTypeMatches(c.kind,type)).map(c=>c.name), ...S.transactions.filter(t=>txTypeMatches(t.type,type)).map(txCategory)])].filter(Boolean).sort();
+  const allCats = [...new Set([...S.categories.filter(c=>!type||catAllows(c,type==='Investment'?'Expense':type)).map(c=>c.name), ...S.transactions.filter(t=>txTypeMatches(t.type,type)).map(txCategory)])].filter(Boolean).sort();
   return topbar('All Transactions', 'Filter or search any period', `<button class="loadbtn" onclick="txForm()">+ Add transaction</button>`) + `
   <div id="txSummary"></div>
   <div class="toolbar">
@@ -2008,7 +2012,7 @@ function salSync(dry){
       } else if (!done.includes(ym)){
         out.changed++; out.created++;
         if (!dry){
-          if (!S.categories.some(c => c.name === SAL_CAT && c.kind === 'Income')) S.categories.push({name:SAL_CAT, kind:'Income', budget:0});
+          if (!S.categories.some(c => c.name === SAL_CAT && catAllows(c,'Income'))){const existing=S.categories.find(c=>c.name===SAL_CAT&&c.kind==='Expense');if(existing)existing.kind='Both';else S.categories.push({name:SAL_CAT, kind:'Income', budget:0});}
           S.transactions.push({id:S.nextId++, date:salDate(ym), description:desc, type:'Income', category:SAL_CAT, amount:amt, payment:'', notes:'Added automatically from the Salary tab', salYm:ym, salAmt:amt});
           done.push(ym);
         }
@@ -2161,6 +2165,43 @@ function salRestoreFixedRows(p){
   for(const k of salRemovedDrafts[p]||[]){const row=$(p+'_fixed_'+k);if(row)row.hidden=false;}
   salRemovedDrafts[p]=[];salUpdateRestoreButton(p);salLayoutRows(p);salExtraPreview(p);
 }
+const salResetPending={su:null,sm:null};
+function salClearDraft(p,removeRows=false){
+  if(!salRowDrafts[p])return;
+  // Zero both inputs, including calculated monthly fields and any hidden fixed rows.
+  for(const k of salRowDrafts[p]){
+    for(const id of salAmountIds(p,k)){const el=$(id);if(el)el.value='0';}
+  }
+  if(removeRows){
+    for(const [k] of salTableList(p)){
+      const row=$(p+'_fixed_'+k);if(!row)continue;
+      if(!salRemovedDrafts[p].includes(k))salRemovedDrafts[p].push(k);
+      row.hidden=true;
+    }
+    for(const id of salExtraDrafts[p])$(p+'_extra_row_'+id)?.remove();
+    salExtraDrafts[p]=[];salRowDrafts[p]=salRowDrafts[p].filter(k=>!k.startsWith('custom_'));
+    salOptionalDrafts[p]=[];const optional=$(p+'_show_optional');if(optional)optional.hidden=true;
+    salUpdateRestoreButton(p);salLayoutRows(p);
+  }
+  salExtraPreview(p);
+}
+function salResetClick(p,button){
+  if(!salRowDrafts[p]||!button)return;
+  const earlier=salResetPending[p];
+  if(earlier){clearTimeout(earlier.timer);salResetPending[p]=null;
+    if(earlier.button===button && Date.now()-earlier.at<=450){
+      if(confirm('Remove all editable rows from this salary draft? Calculated totals stay. Add your own rows or restore standard rows before saving.'))salClearDraft(p,true);
+      return;
+    }
+  }
+  const request={button,at:Date.now(),timer:null};
+  request.timer=setTimeout(()=>{
+    if(salResetPending[p]!==request)return;
+    salResetPending[p]=null;
+    if($(p+'_clear_amounts')===button)salClearDraft(p);
+  },450);
+  salResetPending[p]=request;
+}
 let salExtraSerial=0;
 const salMonthlyLockTitle='Calculated from Annualized; excluded from monthly pay';
 const salMonthlyLockAttrs=kind=>kind==='CTC only'? `readonly aria-readonly="true" title="${salMonthlyLockTitle}"` : '';
@@ -2310,8 +2351,8 @@ function salTableFields(p,c){
   extras.forEach((r,i)=>{rowHtml[customKeys[i]]=salExtraRowHtml(p,salExtraDrafts[p][i],r,kindFor);});
   const groups=salGroupTokens(p,kindFor),htmlFor=k=>k.startsWith('subtotal:')?salSubtotalHtml(p,k.slice(9)):rowHtml[k]||'';
   return `<div class="sal-edit-wrap"><div class="sal-table-scroll"><table class="sal-edit-table" aria-label="Editable salary structure"><colgroup><col class="sal-desc-col"><col><col><col class="sal-treatment-col"></colgroup><thead><tr><th scope="col">Description</th><th scope="col">Monthly</th><th scope="col">Annualized</th><th scope="col">Treatment / move / delete</th></tr></thead><tbody id="${p}_extra_rows">${groups.main.map(htmlFor).join('')}</tbody><tbody id="${p}_deduction_rows" ${groups.deductions.some(k=>!salDraftIsHidden(p,k))?'':'hidden'}><tr class="sal-deduction-heading"><th scope="rowgroup" colspan="4">Deductions</th></tr>${groups.deductions.map(htmlFor).join('')}</tbody></table></div><p class="note sal-scroll-hint">Swipe for row controls.</p>
-    <div class="sal-row-actions"><button type="button" class="loadbtn light sal-add-row" onclick="salAddExtraRow('${p}')">+ Add row</button><button id="${p}_restore_fixed" type="button" class="loadbtn light sal-restore-fixed" ${salRemovedDrafts[p].length?'':'hidden'} onclick="salRestoreFixedRows('${p}')">Restore standard rows</button><button id="${p}_show_optional" type="button" class="loadbtn light sal-restore-fixed" ${salOptionalDrafts[p].length?'':'hidden'} onclick="salRevealOptionalRows('${p}')">Show optional components</button></div></div>
-    <p class="note sal-edit-note"><b>Add</b>: earnings · <b>Deduct</b>: deductions · <b>CTC only</b>: edit Annualized only. ↑ ↓ reorder; × removes. ${p==='sm'?'One-off bonus is not multiplied by 12.':''}</p>
+    <div class="sal-row-actions"><button type="button" class="loadbtn light sal-add-row" onclick="salAddExtraRow('${p}')">+ Add row</button><button id="${p}_clear_amounts" type="button" class="loadbtn light sal-restore-fixed" style="touch-action:manipulation" title="Click once to clear amounts; twice to remove all editable rows" onclick="salResetClick('${p}',this)">Clear amounts / All rows</button><button id="${p}_restore_fixed" type="button" class="loadbtn light sal-restore-fixed" ${salRemovedDrafts[p].length?'':'hidden'} onclick="salRestoreFixedRows('${p}')">Restore standard rows</button><button id="${p}_show_optional" type="button" class="loadbtn light sal-restore-fixed" ${salOptionalDrafts[p].length?'':'hidden'} onclick="salRevealOptionalRows('${p}')">Show optional components</button></div></div>
+    <p class="note sal-edit-note"><b>Add</b>: earnings · <b>Deduct</b>: deductions · <b>CTC only</b>: edit Annualized only. ↑ ↓ reorder; × removes. Clear amounts / All rows: click once to clear amounts; twice quickly to remove all editable rows (confirm). Save applies changes. ${p==='sm'?'One-off bonus is not multiplied by 12.':''}</p>
     <div class="data-status sal-calculation-summary" id="${p}_prev" aria-live="polite" style="margin:14px 0 0"></div>`;
 }
 function salFields(p,c,withBonus){ return salTableFields(p,c); }
@@ -2432,22 +2473,22 @@ function delSalMonth(ym){ if (!confirm('Delete the salary record for ' + ymLabel
 /* ---------- budget ---------- */
 function vBudget(){   // one panel in Settings: budget tracker + the category list
   const inM = S.transactions.filter(t => t.type==='Expense' && yr(t)===ui.year && mo(t)===ui.month);
-  const rows = S.categories.filter(c=>c.kind==='Expense').map(c => ({...c, spent: inM.filter(t=>t.category===c.name).reduce((a,t)=>a+t.amount,0)}))
+  const rows = S.categories.filter(c=>catAllows(c,'Expense')).map(c => ({...c, spent: inM.filter(t=>t.category===c.name).reduce((a,t)=>a+t.amount,0)}))
     .sort((a,b) => (b.budget>0)-(a.budget>0) || a.name.localeCompare(b.name));
-  const inc = S.categories.filter(c=>c.kind!=='Expense').sort((a,b)=>a.name.localeCompare(b.name));
+  const inc = S.categories.filter(c=>c.kind==='Income').sort((a,b)=>a.name.localeCompare(b.name));
   const tb = rows.reduce((a,r)=>a+r.budget,0), ts = rows.filter(r=>r.budget>0).reduce((a,r)=>a+r.spent,0);
-  return `<div class="panel"><h3><span>🎯</span> Budget &amp; Categories <small>tap a category to edit its name, type or monthly budget</small><span class="grow"></span>
-      <button class="loadbtn" style="min-height:30px;padding:4px 10px;text-transform:none;letter-spacing:0" onclick="catForm()">+ Add</button></h3>
+  return `<div class="panel budget-panel"><h3><span>🎯</span> Budget &amp; Categories <small>tap a category to edit its name, type or monthly budget</small></h3>
     <div class="toolbar">${field('Year', `<select onchange="setY(this.value)">${opts(years(), ui.year)}</select>`)}
       ${field('Month', `<select onchange="setM(this.value)">${MONTHS.map((mm,i)=>({mm,i})).map(({mm,i})=>`<option value="${i+1}" ${i+1===ui.month?'selected':''}>${mm}</option>`).join('')}</select>`)}
       <button class="loadbtn light resetbtn" onclick="resetBudget()" title="Back to the current month and year">↺ Reset filters</button></div>
-    <div class="kpi-row"><div class="kpi c-rate"><div class="lbl">Total Budget</div><div class="num">${money(tb)}</div></div>
+    <div class="kpi-row budget-summary-row"><div class="kpi c-rate"><div class="lbl">Total Budget</div><div class="num">${money(tb)}</div></div>
       <div class="kpi ${ts>tb?'c-expense':'c-savings'}"><div class="lbl">Spent (budgeted)</div><div class="num">${money(ts)}</div></div>
-      <div class="kpi c-balance"><div class="lbl">Remaining</div><div class="num ${cls(tb-ts)}">${money(tb-ts)}</div></div></div>
+      <div class="kpi c-balance"><div class="lbl">Remaining</div><div class="num ${cls(tb-ts)}">${money(tb-ts)}</div></div>
+      <button type="button" class="loadbtn budget-add" onclick="catForm()">+ Add</button></div>
     <div class="cat-toggle" id="catToggle" role="button" tabindex="0" aria-expanded="${ui.catOpen ? 'true' : 'false'}" onclick="toggleCats()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleCats()}">${MONTHS[ui.month-1]} ${ui.year} · expense categories <span class="cnt">(${rows.length})</span><span class="chev">▸</span></div><div id="catBody" ${ui.catOpen ? '' : 'hidden'}>${rows.map(r => {
     const used = r.budget>0 ? r.spent/r.budget : 0;
     const [label,col] = r.budget<=0 ? ['— Set budget','var(--muted)'] : used>1 ? ['⚠ Over budget','var(--red)'] : used>=.8 ? ['◉ Near limit','var(--brass)'] : ['✓ On track','var(--green)'];
-    return `<div class="item" data-name="${esc(r.name)}" onclick="catForm(this.dataset.name)"><div class="rowline"><b>${esc(r.name)}</b><span style="color:${col};font-weight:700;font-size:12px">${label}</span></div>
+    return `<div class="item" data-name="${esc(r.name)}" onclick="catForm(this.dataset.name)"><div class="rowline"><b>${esc(r.name)}${r.kind==='Both'?' <small class="m">· Both</small>':''}</b><span style="color:${col};font-weight:700;font-size:12px">${label}</span></div>
     ${r.budget>0?`<div class="bar"><i style="width:${Math.min(100,used*100)}%;background:${col}"></i></div>`:''}
     <div class="m">Budget ${money(r.budget)} · Spent ${money(r.spent)} · Left ${money(r.budget-r.spent)}${r.monthly ? ' · ↻ Repeats monthly on day ' + (r.monthlyDay || 1) : ''}</div></div>`;
   }).join('')}</div>
@@ -2675,13 +2716,13 @@ function vGuide(){
   <li>Graphs &amp; Analytics: annual/monthly charts (three bars, balance line). Tap a category row for matching entries.</li></ul>
   <h4>4 · Salary</h4>
   <ul><li>Select FY; use Update current salary or + Add month. Edit existing rows, descriptions, amounts and treatment.</li>
-  <li>Add = cash earnings; Deduct = deductions; CTC only = annual benefit. Edit Annualized for CTC-only rows; gray Monthly is calculated. Use + Add row, ↑/↓, × or Restore standard rows. Treatment moves rows to earnings or Deductions.</li>
+  <li>Add = cash earnings; Deduct = deductions; CTC only = annual benefit. Edit Annualized for CTC-only rows; gray Monthly is calculated. Use + Add row, ↑/↓, × or Restore standard rows; Clear amounts / All rows: click once to clear amounts; twice quickly to remove all editable rows (confirm). Treatment moves rows to Deductions. Save applies changes.</li>
   <li>In-hand = cash earnings − deductions. Annual Gross Compensation includes company PF; Annual Total Compensation adds annual incentive; Total CTC adds other benefits. Employee PF is separate; one-off bonus is not multiplied by 12. Gray subtotals are calculated.</li>
   <li>Legacy rows remain saved. Automatic posting uses in-hand from this month; disabling it retains posted entries.</li></ul>
   <h4>5 · Inbox, cards and repeats</h4>
   <ul><li>Approve/reject imported alerts and due entries. Cashflow needs a Person and direction. Daily Card Exp is separate: select rows and set Added: Yes to post.</li>
   <li>Full Android only: enable Notification capture, grant permission and review alerts. Use Reconnect/diagnostics if needed; Lite and web cannot capture other apps' alerts.</li>
-  <li>Budget &amp; Categories: set a positive expense budget and Repeat monthly (day 1–31; short months use their last day). Due entries await approval.</li></ul>
+  <li>Budget &amp; Categories: choose Both for income and expense. Set an expense budget and Repeat monthly (day 1–31; short months use their last day). Due entries await approval.</li></ul>
   <h4>6 · Drive sync</h4>
   <ul><li>Sign in in Settings. Existing Drive file: choose Import, Continue with App Data, or Later. Export JSON before replacing either copy.</li>
   <li>Offline changes wait locally; Sync now resolves conflicts. Do not rename/delete Finance_Ledger_Sync.json. Turn off keeps both copies.</li>
@@ -2689,7 +2730,7 @@ function vGuide(){
   <li>Connection: green/red; ✓ synced, ↑ pending, ↻ syncing, ! failed/paused, – unverified/off. Verify upload receipt.</li></ul>
   <h4>7 · Excel and backup</h4>
   <ul><li>Export &amp; Import: Excel for editable reports; JSON for complete ledger (including Inbox), not device PIN/theme/sign-in.</li>
-  <li>Keep headers, add rows below entries, use real dates and edit numeric Amount; stale expressions clear. Cashflow Received is negative; specify direction and Person.</li>
+  <li>Keep headers; add rows below entries, use real dates and edit numeric Amount. Settings category Type: Expense, Income or Both. Stale expressions clear. Cashflow Received is negative; specify direction and Person.</li>
   <li>Salary: edit treatments, Company PF and Other Deduction independently. FL Custom Salary Rows uses Annualized and the parent Month/Revision. Keep row-order/removed-row metadata; calculated formulas are ignored on import.</li>
   <li>Excel rejects invalid inputs; JSON warns about damaged rows. Review validation, duplicates and balance preview before confirming. A verified local recovery backup is required; restore/download it in Export &amp; Import. Failed/cancelled imports keep the previous checkpoint.</li></ul>
   <h4>8 · Security</h4>
@@ -2830,7 +2871,8 @@ function cfToggle(){   // Type = Cashflow: Given / Received + Person instead of 
 function refreshCats(sel){
   const type = $('f_type').value, names = catNames(type==='Income'?'Income':'Expense');
   const saving = names.find(n => n.trim().toLowerCase() === 'saving');
-  const keep = !ui.txEditId && type === 'Investment' && saving && (sel === undefined || sel === '') ? saving : (sel ?? $('f_cat').value);
+  const selected=sel ?? $('f_cat').value, historical=ui.txEditId&&S.transactions.some(t=>t.id===ui.txEditId&&t.type===type&&t.category===selected);
+  const keep = !ui.txEditId && type === 'Investment' && saving && (sel === undefined || sel === '') ? saving : (names.includes(selected)||historical?selected:'');
   const list = names.includes(keep) || !keep ? names : [keep, ...names];
   $('f_cat').innerHTML = opts(['', ...list], keep) + '<option value="__new">+ Add new…</option><option value="__edit">✎ Edit list…</option>';
 }
@@ -2838,13 +2880,34 @@ function catPick(el){
   if(el.value==='__new'){ const old=ui.txEditId||0; ui.customReturn={kind:'categories',sourceId:'f_cat',id:old,form:{...txSnap(),category:''}}; return catListForm(); }
   if(el.value==='__edit'){ const old=ui.txEditId||0; ui.customReturn={kind:'categories',sourceId:'f_cat',id:old,form:txSnap()}; return catListForm(el.value); }
 }
+const catListKind=()=> (ui.customReturn?.form?.type||$('f_type')?.value)==='Income'?'Income':'Expense';
 function catListForm(){
-  const kind=$('f_type')?.value==='Income'?'Income':'Expense', arr=S.categories.filter(c=>c.kind===kind).sort((a,b)=>a.name.localeCompare(b.name));
-  sheet('Edit Category list', `<p class="note" style="margin-top:0">Add, edit or delete choices. Existing transactions keep their saved category if a choice is removed.</p>${arr.map(c=>`<div class="rowline" style="padding:6px 0;border-bottom:1px solid var(--card-line);align-items:center"><span>${esc(c.name)}</span><span style="display:flex;gap:5px">${B('✎ Edit','light',`catQuickEdit('${esc(c.name)}')`)}${B('✕ Delete','danger',`catQuickDel('${esc(c.name)}')`)}</span></div>`).join('')||'<p class="note">The list is empty.</p>'}<label>Add a choice</label><div style="display:flex;gap:6px"><input id="cat_list_new" placeholder="New category" style="flex:1"><button class="loadbtn" onclick="catQuickAdd()">Add</button></div>`, B('Done','','catListDone()'));
+  const kind=catListKind(), arr=S.categories.filter(c=>catAllows(c,kind)).sort((a,b)=>a.name.localeCompare(b.name));
+  sheet('Edit Category list', `<p class="note" style="margin-top:0">Both makes a category available for Income and Expense. Existing entries keep their category if it is deleted.</p>${arr.map(c=>`<div class="rowline" style="padding:6px 0;border-bottom:1px solid var(--card-line);align-items:center"><span>${esc(c.name)}${c.kind==='Both'?' <small class="m">· Both</small>':''}</span><span style="display:flex;gap:5px"><button type="button" class="loadbtn light" data-name="${esc(c.name)}" onclick="catQuickEdit(this.dataset.name)">✎ Edit</button><button type="button" class="loadbtn danger" data-name="${esc(c.name)}" onclick="catQuickDel(this.dataset.name)">✕ Delete</button></span></div>`).join('')||'<p class="note">The list is empty.</p>'}<label>Add a choice</label><input id="cat_list_new" placeholder="New category"><label>Available for</label><select id="cat_list_kind">${catKindOptions(kind)}</select><button class="loadbtn" style="margin-top:8px" onclick="catQuickAdd()">Add</button>`, B('Done','','catListDone()'));
 }
-function catQuickAdd(){const n=val('cat_list_new').trim();if(!n)return toast('Enter a category first');const kind=$('f_type')?.value==='Income'?'Income':'Expense';if(S.categories.some(c=>c.kind===kind&&c.name.toLowerCase()===n.toLowerCase()))return toast('Category already exists');S.categories.push({name:n,kind,budget:0,monthly:false,monthlyLast:''});if(!save())return;catListForm();}
-function catQuickDel(name){const kind=$('f_type')?.value==='Income'?'Income':'Expense';if(!confirm('Delete "'+name+'"? Existing transactions keep the name.'))return;S.categories=S.categories.filter(c=>!(c.name===name&&c.kind===kind));if(!save())return;catListForm();}
-function catQuickEdit(old){const n=prompt('Edit category',old);if(n===null)return;const v=n.trim();if(!v)return toast('Category cannot be empty');const kind=$('f_type')?.value==='Income'?'Income':'Expense';if(S.categories.some(c=>c!==S.categories.find(x=>x.name===old)&&c.kind===kind&&c.name.toLowerCase()===v.toLowerCase()))return toast('Category already exists');const c=S.categories.find(x=>x.name===old&&x.kind===kind);if(c){S.transactions.forEach(t=>{if(t.category===old)t.category=v;});c.name=v;if(!save())return;catListForm();}}
+function catQuickAdd(){
+  const n=val('cat_list_new').trim();if(!n)return toast('Enter a category first');
+  const kind=$('cat_list_kind')?.value||catListKind();if(!CAT_KINDS.includes(kind))return toast('Pick a valid category type');
+  const existing=S.categories.find(c=>c.name.toLowerCase()===n.toLowerCase());
+  if(existing){
+    if(existing.kind===kind||existing.kind==='Both')return toast('Category already exists');
+    if(!confirm('Use "'+existing.name+'" for both Income and Expense? Its existing budget and transactions stay unchanged.'))return;
+    existing.kind='Both';
+  }else S.categories.push({name:n,kind,budget:0,monthly:false,monthlyLast:''});
+  if(!save())return;catListForm();
+}
+function catQuickDel(name){
+  const c=S.categories.find(c=>c.name===name&&catAllows(c,catListKind()));if(!c)return;
+  if(!confirm('Delete "'+name+'"'+(c.kind==='Both'?' from both Income and Expense':'')+'? Existing transactions keep the name.'))return;
+  S.categories=S.categories.filter(x=>x!==c);if(!save())return;catListForm();
+}
+function catQuickEdit(old){
+  const c=S.categories.find(x=>x.name===old&&catAllows(x,catListKind()));if(!c)return;
+  const n=prompt('Edit category',old);if(n===null)return;const v=n.trim();
+  if(!v)return toast('Category cannot be empty');
+  if(S.categories.some(x=>x!==c&&x.name.toLowerCase()===v.toLowerCase()))return toast('Category already exists');
+  S.transactions.forEach(t=>{if(t.category===old)t.category=v;});c.name=v;if(!save())return;catListForm();
+}
 function catListDone(){const c=ui.customReturn;ui.customReturn=null;if(!c)return;txRestore({...c.form,id:c.id});}
 
 // Safely evaluate basic arithmetic entered in the transaction amount field.
@@ -2909,9 +2972,8 @@ function catForm(name){
   const c = name ? S.categories.find(x=>x.name===name) : {name:'',kind:'Expense',budget:0};
   sheet(name?'Edit category':'Add category', `
     <label>Name</label><input id="c_name" value="${esc(c.name)}" ${name?'disabled':''}>
-    <label>Kind</label><select id="c_kind" onchange="$('c_rep').style.display = this.value === 'Expense' ? '' : 'none'">${opts(['Expense','Income'],c.kind)}</select>
-    <label>Monthly budget (expense only)</label><input id="c_bud" type="text" inputmode="decimal" value="${c.budget||''}">
-    <div id="c_rep" style="${c.kind === 'Expense' ? '' : 'display:none'}"><label style="display:flex;gap:8px;align-items:center;margin-top:12px;text-transform:none;letter-spacing:0;font-size:13px"><input id="c_mon" type="checkbox" onchange="$('c_day_wrap').hidden=!this.checked" style="width:auto;min-height:0" ${c.monthly ? 'checked' : ''}> Repeat every month</label>
+    <label>Available for</label><select id="c_kind" onchange="$('c_rep').style.display = this.value === 'Income' ? 'none' : ''">${catKindOptions(c.kind)}</select>
+    <div id="c_rep" style="${catAllows(c,'Expense') ? '' : 'display:none'}"><label>Monthly budget (expense only)</label><input id="c_bud" type="text" inputmode="decimal" value="${c.budget||''}"><label style="display:flex;gap:8px;align-items:center;margin-top:12px;text-transform:none;letter-spacing:0;font-size:13px"><input id="c_mon" type="checkbox" onchange="$('c_day_wrap').hidden=!this.checked" style="width:auto;min-height:0" ${c.monthly ? 'checked' : ''}> Repeat every month</label>
       <div id="c_day_wrap" ${c.monthly ? '' : 'hidden'}><label for="c_day">Repeat on day of month</label><select id="c_day">${Array.from({length:31},(_,i)=>`<option value="${i+1}" ${i+1===(c.monthlyDay||1)?'selected':''}>${i+1}</option>`).join('')}</select><p class="note">If the month is shorter, its last day is used.</p></div>
       <p class="note" style="margin:4px 0 0">Each month an entry for this category, at the budget amount above, is added to the Inbox. Approve it there and it moves to Transactions. Needs a budget above 0.</p></div>`,
     `${name?`<button class="loadbtn danger" data-name="${esc(name)}" onclick="delCat(this.dataset.name)">Delete</button>`:''}${B('Cancel','light','closeSheet()')}<button class="loadbtn" data-name="${esc(name||'')}" onclick="saveCat(this.dataset.name)">Save</button>`);
@@ -2919,7 +2981,8 @@ function catForm(name){
 function saveCat(old){
   const name = old || val('c_name'); if (!name) return toast('Enter a name');
   if (!old && S.categories.some(c=>c.name.toLowerCase()===name.toLowerCase())) return toast('That category already exists');
-  const kind = $('c_kind').value, budget = kind==='Expense' ? (parseFloat($('c_bud').value)||0) : 0, monthly = kind === 'Expense' && $('c_mon').checked;
+  const kind = $('c_kind').value;if(!CAT_KINDS.includes(kind))return toast('Pick a valid category type');
+  const budget = kind!=='Income' ? (parseFloat($('c_bud').value)||0) : 0, monthly = kind !== 'Income' && $('c_mon').checked;
   if (monthly && !(budget > 0)) return toast('Set a monthly budget above 0 to repeat it every month');
   const monthlyDay = Math.min(31, Math.max(1, Math.trunc(Number($('c_day').value)||1)));
   const was = old ? S.categories.find(c=>c.name===old) : null;
@@ -3338,7 +3401,7 @@ function xDash(sb){
   sh.put(r,7, {f:`C${r}-D${r}-E${r}-F${r}`, v:A.net}, {...tot, nf:F, font:{...tot.font, color:posNeg(A.net)}});
   sh.put(r,8, {f:`IF(C${r}>0,G${r}/C${r},0)`, v:A.rate}, {...tot, nf:'0.0%', font:{...tot.font, color:posNeg(A.rate)}}); r += 2;
 
-  const catSet = new Set(S.categories.filter(c => c.kind === 'Expense').map(c => c.name));
+  const catSet = new Set(S.categories.filter(c => catAllows(c,'Expense')).map(c => c.name));
   S.transactions.forEach(t => { if (t.type === 'Expense' && t.category) catSet.add(t.category); });
   const catY = Object.create(null); inY.filter(t => t.type === 'Expense').forEach(t => { catY[t.category] = (catY[t.category] || 0) + t.amount; });
   const cats = [...catSet].map(n => [n, catY[n] || 0]).sort((a,b) => b[1]-a[1] || a[0].localeCompare(b[0]));
@@ -3655,23 +3718,23 @@ function xSet(sb){
   xH3(sh, 16, 2, 9, 'Budget & categories  ·  spent / left / status are for the month chosen above');
   ['Category','Type','Monthly budget','Spent','Left','Used','Status'].forEach((h, i) => sh.put(17, 2+i, h, i > 2 ? {...xTH(i === 6 ? 'center' : 'right'), fill:XC.calc} : xTH(i === 2 ? 'right' : 'left')));
   sh.put(17, 9, 'Repeat monthly', xTH('center')); sh.put(17,16,'Repeat day',xTH('center'));
-  for (let i = 0; i < nRows; i++){ const r = SET_CAT_FIRST + i, c = cl[i], isE = !!c && c.kind === 'Expense';
+  for (let i = 0; i < nRows; i++){ const r = SET_CAT_FIRST + i, c = cl[i], isE = catAllows(c,'Expense');
     sh.put(r, 9, c && isE && c.monthly ? 'Yes' : '', {...xInput({sz:10}), h:'center'}); sh.put(r,16,c && isE && c.monthly ? (c.monthlyDay||1) : '',xTD({h:'center'}));
     const spent = isE ? inM.filter(t => t.category === c.name).reduce((a,t) => a + t.amount, 0) : 0, bud = isE ? (c.budget || 0) : 0, used = bud > 0 ? spent / bud : 0;
     if (isE){ tb += bud; if (bud > 0) ts += spent; }
     const label = !isE ? '' : bud <= 0 ? '— set budget' : used > 1 ? '⚠ over budget' : used >= .8 ? '◉ near limit' : '✓ on track';
     sh.put(r,2,c ? c.name : '',xTD({b:1})); sh.put(r,3,c ? c.kind : '',xTD({color:c && c.kind === 'Income' ? XC.green : XC.red})); sh.put(r,4,c ? (c.budget || 0) : '',xTD({mono:1,nf:F,h:'right'}));
-    sh.put(r,5,{f:`IF($C${r}="Expense",SUMIFS(${TR('H')},${TR('D')},$B${r},${TR('E')},"Expense",${mRange('$G$12', xMonthNo('$G$13'))}),"")`, v: isE ? spent : ''},xTD({mono:1,nf:F,h:'right'}));
-    sh.put(r,6,{f:`IF($C${r}="Expense",D${r}-E${r},"")`, v: isE ? bud - spent : ''},xTD({mono:1,nf:F,h:'right'}));
-    sh.put(r,7,{f:`IF($C${r}="Expense",IF(D${r}>0,E${r}/D${r},0),"")`, v: isE ? used : ''},xTD({mono:1,nf:'0%',h:'right'}));
-    sh.put(r,8,{f:`IF($C${r}="Expense",IF(D${r}<=0,"— set budget",IF(G${r}>1,"⚠ over budget",IF(G${r}>=0.8,"◉ near limit","✓ on track"))),"")`, v:label},xTD({b:1,h:'center'}));
+    sh.put(r,5,{f:`IF(OR($C${r}="Expense",$C${r}="Both"),SUMIFS(${TR('H')},${TR('D')},$B${r},${TR('E')},"Expense",${mRange('$G$12', xMonthNo('$G$13'))}),"")`, v: isE ? spent : ''},xTD({mono:1,nf:F,h:'right'}));
+    sh.put(r,6,{f:`IF(OR($C${r}="Expense",$C${r}="Both"),D${r}-E${r},"")`, v: isE ? bud - spent : ''},xTD({mono:1,nf:F,h:'right'}));
+    sh.put(r,7,{f:`IF(OR($C${r}="Expense",$C${r}="Both"),IF(D${r}>0,E${r}/D${r},0),"")`, v: isE ? used : ''},xTD({mono:1,nf:'0%',h:'right'}));
+    sh.put(r,8,{f:`IF(OR($C${r}="Expense",$C${r}="Both"),IF(D${r}<=0,"— set budget",IF(G${r}>1,"⚠ over budget",IF(G${r}>=0.8,"◉ near limit","✓ on track"))),"")`, v:label},xTD({b:1,h:'center'}));
   }
   // totals sit above the header so the table can keep growing downwards
   const tot = (c, v, nf, col) => sh.put(15, c, v, {font:{name:'Consolas',sz:10,b:1,color:col || XC.text}, fill:XC.brassTint, nf, h:'right', v:'center'});
   sh.put(15,2,'TOTAL  (expense categories)',{font:{sz:9,b:1,color:XC.ink}, fill:XC.brassTint, v:'center', indent:1}); sh.put(15,3,'',{fill:XC.brassTint});
-  tot(4, {f:`SUMIF(${R('C')},"Expense",${R('D')})`, v:tb}, F); tot(5, {f:`SUMIF(${R('D')},">0",${R('E')})`, v:ts}, F); tot(6, {f:'D15-E15', v:tb - ts}, F, posNeg(tb - ts));
+  tot(4, {f:`SUMIF(${R('C')},"Expense",${R('D')})+SUMIF(${R('C')},"Both",${R('D')})`, v:tb}, F); tot(5, {f:`SUMIF(${R('D')},">0",${R('E')})`, v:ts}, F); tot(6, {f:'D15-E15', v:tb - ts}, F, posNeg(tb - ts));
   sh.put(15,7,'',{fill:XC.brassTint}); sh.put(15,8,'',{fill:XC.brassTint}); sh.put(15,9,'',{fill:XC.brassTint});
-  sh.valid.push({ref:`C${SET_CAT_FIRST}:C1000`, list:'Expense,Income'}, {ref:`I${SET_CAT_FIRST}:I1000`, list:'Yes,No'});
+  sh.valid.push({ref:`C${SET_CAT_FIRST}:C1000`, list:'Expense,Income,Both'}, {ref:`I${SET_CAT_FIRST}:I1000`, list:'Yes,No'});
   sh.cfs.push({ref:`H${SET_CAT_FIRST}:H${last}`, dxf:xDxf({color:XC.red,b:1}), formula:`$H${SET_CAT_FIRST}="⚠ over budget"`}, {ref:`H${SET_CAT_FIRST}:H${last}`, dxf:xDxf({color:XC.brassDark,b:1}), formula:`$H${SET_CAT_FIRST}="◉ near limit"`},
     {ref:`H${SET_CAT_FIRST}:H${last}`, dxf:xDxf({color:XC.green,b:1}), formula:`$H${SET_CAT_FIRST}="✓ on track"`}, {ref:`F${SET_CAT_FIRST}:F${last}`, dxf:xDxf({color:XC.red}), formula:`AND(ISNUMBER($F${SET_CAT_FIRST}),$F${SET_CAT_FIRST}<0)`});
   sh.bars.push({ref:`G${SET_CAT_FIRST}:G${last}`, color:XC.green});
@@ -4267,15 +4330,15 @@ function xParse(book){
     xRows(CT,fields,true).forEach(x => {
       const name = xTxt(x.get('category')),nk=name.toLowerCase(),rawKind=xNorm(x.get('type'));
       if(fields.some(k=>x.cellError(k))||!name){bad('Settings / Categories',x.r,'missing Category or Excel cell error');return;}
-      if(!['income','expense'].includes(rawKind)){bad('Settings / Categories',x.r,'invalid category Type');return;}
+      if(!['income','expense','both'].includes(rawKind)){bad('Settings / Categories',x.r,'invalid category Type');return;}
       if(seen.has(nk)){bad('Settings / Categories',x.r,'duplicate category');return;}seen.add(nk);
       const budget=x.get('monthly budget')===undefined?0:strictLedgerNumber(x.get('monthly budget'));
       if(budget===null||budget<0||invalidField(x,['monthly budget'])){bad('Settings / Categories',x.r,'invalid monthly budget');return;}
       const repeat=xNorm(x.get('repeat monthly')),day=x.get('repeat day')===undefined?undefined:strictLedgerNumber(x.get('repeat day'));
-      if(!['','yes','no'].includes(repeat)||(repeat==='yes'&&rawKind!=='expense')){bad('Settings / Categories',x.r,'Repeat monthly must be Yes or No (Expense only)');return;}
+      if(!['','yes','no'].includes(repeat)||(repeat==='yes'&&rawKind==='income')){bad('Settings / Categories',x.r,'Repeat monthly must be Yes or No (Expense or Both)');return;}
       if(day!==undefined&&(!Number.isInteger(day)||day<1||day>31)){bad('Settings / Categories',x.r,'Repeat day must be a whole number from 1 to 31');return;}
-      const kind=rawKind==='income'?'Income':'Expense';
-      list.push({name,kind,budget,monthly:kind==='Expense'&&repeat==='yes',monthlyLast:'',...(day!==undefined?{monthlyDay:day}:{})});
+      const kind=rawKind==='income'?'Income':rawKind==='both'?'Both':'Expense';
+      list.push({name,kind,budget,monthly:kind!=='Income'&&repeat==='yes',monthlyLast:'',...(day!==undefined?{monthlyDay:day}:{})});
     });
     out.categories=list;info.push(list.length+' categories'); }
   const LG = xTable(set, ['fy', 'company', 'gross']);
@@ -4626,7 +4689,7 @@ const ymAdd = (ym, k) => { let y = +ym.slice(0,4), m = +ym.slice(5,7) - 1 + k; y
 function recurSweep(){   // returns how many items were added; the caller saves
   const currentDate = today(), now = currentDate.slice(0,7); let n = 0;
   S.categories.forEach(c => {
-    if (c.kind !== 'Expense' || !c.monthly || !(c.budget > 0)) return;
+    if (!catAllows(c,'Expense') || !c.monthly || !(c.budget > 0)) return;
     let start = c.monthlyLast ? ymAdd(c.monthlyLast, 1) : now;
     if (start < ymAdd(now, -11)) start = ymAdd(now, -11);               // after a long break only the last 12 months are caught up
     for (let ym = start; ym <= now; ym = ymAdd(ym, 1)){
@@ -6570,68 +6633,94 @@ body #view:has(> .fl-overview-grid) .fl-category-grid{grid-template-columns:minm
 </style>
 
 <style id="fintech-salary-edit-table">
-.sheet:has(.sal-edit-table){max-width:850px!important}
-.sheet .sal-edit-wrap{margin:14px 0 8px;overflow:visible;min-width:0}
-.sheet .sal-edit-table{width:100%;table-layout:fixed;border-collapse:separate;border-spacing:0 5px}
+.sheet:has(.sal-edit-table){max-width:740px!important}
+.sheet .sal-edit-wrap{margin:8px 0 6px;overflow:visible;min-width:0}
+.sheet .sal-edit-table{width:100%;table-layout:fixed;border-collapse:separate;border-spacing:0 3px}
 .sheet .sal-table-scroll{overflow-x:auto;overscroll-behavior-x:contain}
-.sheet .sal-edit-table{min-width:710px}
+.sheet .sal-edit-table{min-width:650px}
 .sheet .sal-edit-table .sal-desc-col{width:28%}
-.sheet .sal-edit-table .sal-treatment-col{width:39%}
+.sheet .sal-edit-table .sal-treatment-col{width:180px}
 .sheet .sal-scroll-hint{display:none;margin:3px 0 0}
-.sheet .sal-edit-table th{background:var(--fl-soft)!important;color:var(--fl-text)!important;text-align:left;padding:8px 5px!important;font-size:12px!important;text-transform:none!important;letter-spacing:0!important;white-space:normal!important}
-.sheet .sal-edit-table td{padding:2px 4px!important;background:transparent!important;border:0!important;min-width:0;white-space:normal!important}
-.sheet .sal-edit-table input{box-sizing:border-box;width:100%;min-width:0;max-width:100%;margin:0!important;min-height:42px!important;padding:8px 7px!important;font-size:13px!important;border-radius:8px!important}
+.sheet .sal-edit-table th{background:var(--fl-soft)!important;color:var(--fl-text)!important;text-align:left;padding:5px 4px!important;font-size:10.5px!important;text-transform:none!important;letter-spacing:0!important;white-space:normal!important}
+.sheet .sal-edit-table td{padding:1px 3px!important;background:transparent!important;border:0!important;min-width:0;white-space:normal!important}
+.sheet .sal-edit-table input{box-sizing:border-box;width:100%;min-width:0;max-width:100%;margin:0!important;min-height:34px!important;padding:5px 6px!important;font-size:11.5px!important;border-radius:8px!important}
 .sheet .sal-edit-table input[inputmode="decimal"]{font-variant-numeric:tabular-nums;text-align:right}
 .sheet .sal-edit-table td input[readonly]{background:#e8eaed!important;color:#66707d!important;border-color:#cfd4da!important;box-shadow:none!important;cursor:default}
 html[data-fl-palette="dark"] .sheet .sal-edit-table td input[readonly]{background:#303842!important;color:#b2bbc6!important;border-color:#49535f!important}
-.sheet .sal-calculation-summary{box-sizing:border-box;width:100%;padding:12px!important;display:block!important;min-width:0;background:var(--fl-surface)!important;color:var(--fl-text)!important;border:1px solid var(--fl-line)!important;border-radius:12px}
-.sheet .sal-edit-table .sal-subtotal th,.sheet .sal-edit-table .sal-subtotal td{background:#e8eaed!important;color:#66707d!important;font-weight:750!important;font-size:12px!important;padding:9px 6px!important;text-align:left}
+.sheet .sal-calculation-summary{box-sizing:border-box;width:100%;padding:8px!important;display:block!important;min-width:0;background:var(--fl-surface)!important;color:var(--fl-text)!important;border:1px solid var(--fl-line)!important;border-radius:12px}
+.sheet .sal-edit-table .sal-subtotal th,.sheet .sal-edit-table .sal-subtotal td{background:#e8eaed!important;color:#66707d!important;font-weight:750!important;font-size:11px!important;padding:6px 4px!important;text-align:left}
 html[data-fl-palette="dark"] .sheet .sal-edit-table .sal-subtotal th,html[data-fl-palette="dark"] .sheet .sal-edit-table .sal-subtotal td{background:#303842!important;color:#b2bbc6!important}
-.sheet .sal-edit-table .sal-deduction-heading th{background:var(--fl-soft)!important;color:var(--fl-text)!important;font-size:13px!important;font-weight:750!important;padding:10px 8px!important}
+.sheet .sal-edit-table .sal-deduction-heading th{background:var(--fl-soft)!important;color:var(--fl-text)!important;font-size:11px!important;font-weight:750!important;padding:6px 5px!important}
 .sheet .sal-edit-table .sal-subtotal .sal-subtotal-amount{text-align:right;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
-.sheet .sal-calc-heading{margin:0 0 8px;font-size:14px;color:var(--fl-text)}
-.sheet .sal-calc-groups{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
+.sheet .sal-calc-heading{margin:0 0 5px;font-size:12px;color:var(--fl-text)}
+.sheet .sal-calc-groups{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
 .sheet .sal-calc-group{min-width:0}
-.sheet .sal-calc-group h4{font-size:12px;color:var(--fl-muted);font-weight:700;margin:0 0 4px;padding:0 8px}
+.sheet .sal-calc-group h4{font-size:11px;color:var(--fl-muted);font-weight:700;margin:0 0 4px;padding:0 8px}
 .sheet .sal-calc-list{margin:0;display:grid;gap:2px}
 @media(min-width:980px){.sheet:has(.sal-edit-table) .sal-calc-groups{grid-template-columns:repeat(2,minmax(0,1fr))}}
-.sheet .sal-calc-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;padding:8px;border-bottom:1px solid var(--fl-line);font-size:13px}
+.sheet .sal-calc-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;align-items:center;padding:5px 6px;border-bottom:1px solid var(--fl-line);font-size:11px}
 .sheet .sal-calc-row dt{font-weight:600;min-width:0}
-.sheet .sal-calc-row small{display:block;font-size:11px;font-weight:400;color:var(--fl-muted);overflow-wrap:anywhere;line-height:1.4;margin-top:2px}
+.sheet .sal-calc-row small{display:block;font-size:10.5px;font-weight:400;color:var(--fl-muted);overflow-wrap:anywhere;line-height:1.4;margin-top:2px}
 .sheet .sal-calc-row dd{margin:0;text-align:right;font-weight:700;font-variant-numeric:tabular-nums;overflow-wrap:anywhere;max-width:40vw;min-width:0}
 .sheet .sal-calc-total{border:0;border-radius:8px;background:var(--fl-accent-soft);color:var(--fl-accent-text)}
-.sheet .sal-calc-compare{margin:10px 0 0;font-size:12px}
+.sheet .sal-calc-compare{margin:6px 0 0;font-size:11px}
 
-.sheet .sal-edit-note{margin:8px 0 0}
+.sheet .sal-edit-note{margin:5px 0 0;font-size:11px}
 @media(max-width:759px){
   .sheet .sal-edit-table .sal-desc-col{width:28%}
+  .sheet .sal-edit-table .sal-treatment-col{width:224px}
   .sheet .sal-scroll-hint{display:block}
   .sheet .sal-edit-table th{font-size:11px!important;padding:7px 2px!important}
   .sheet .sal-edit-table td{padding:1px 2px!important}
-  .sheet .sal-edit-table input{font-size:16px!important;padding:7px 4px!important;min-height:44px!important}
+  .sheet .sal-edit-table input{font-size:14px!important;padding:7px 4px!important;min-height:44px!important}
 }
+/* Compact salary workspace: no changes to other pages or salary formulas. */
+body #view:has(.salary-fy-select) .topbar h1{font-size:clamp(18px,2vw,23px)!important}
+body #view:has(.salary-fy-select) .panel h3{font-size:12px!important}
+body #view:has(.salary-fy-select) .panel h3 small{font-size:10px!important}
+body #view:has(.salary-fy-select) .kpi .num{font-size:clamp(15px,1.45vw,19px)!important}
+body #view:has(.salary-fy-select) .kpi .lbl{font-size:10px!important}
+body #view:has(.salary-fy-select) .kpi .delta{font-size:10px!important}
+body #view:has(.salary-fy-select) table td{font-size:11px!important;padding-block:5px!important}
+body #view:has(.salary-fy-select) table th{font-size:10px!important}
+body #view:has(.salary-fy-select) .loadbtn{font-size:12px!important}
+.sheet:has(.sal-edit-table)>h3{font-size:15px}
+.sheet:has(.sal-edit-table) .sal-row-actions .loadbtn{font-size:12px!important}
 </style>
 
 <style id="fintech-custom-salary-rows">
 .sheet .sal-edit-table td{vertical-align:middle}
-.sheet .sal-row-tools{display:flex;align-items:center;justify-content:flex-end;gap:5px;margin:0;min-width:0}
-.sheet .sal-row-tools select{min-width:0;flex:1;width:0!important;min-height:40px!important;height:auto!important;margin:0!important;padding:5px!important;font-size:12px!important}
-.sheet .sal-move-tools{display:inline-flex;gap:3px;flex:none}
-.sheet .sal-move-row{width:28px;min-width:28px;height:40px;padding:0!important;margin:0!important;border:1px solid var(--fl-line)!important;border-radius:7px!important;background:transparent!important;color:var(--fl-accent-text)!important;font-size:17px;font-weight:700;cursor:pointer}
+.sheet .sal-row-tools{display:flex;align-items:center;justify-content:flex-end;gap:3px;margin:0;min-width:0}
+.sheet .sal-row-tools select{box-sizing:border-box;min-width:0;flex:0 0 82px;width:82px!important;max-width:82px!important;min-height:34px!important;height:auto!important;margin:0!important;padding:3px!important;font-size:11px!important}
+.sheet .sal-move-tools{display:inline-flex;gap:2px;flex:none}
+.sheet .sal-move-row{width:24px;min-width:24px;height:34px;padding:0!important;margin:0!important;border:1px solid var(--fl-line)!important;border-radius:7px!important;background:transparent!important;color:var(--fl-accent-text)!important;font-size:15px;font-weight:700;cursor:pointer}
 .sheet .sal-move-row:not(:disabled):hover{background:var(--fl-accent-soft)!important}
 .sheet .sal-move-row:disabled{opacity:.38;cursor:default}
 @media(max-width:759px){.sheet .sal-move-row{width:35px;min-width:35px;height:44px;min-height:44px}}
-.sheet .sal-row-tools .sal-remove-row{flex:none;width:34px;min-width:34px;height:40px;min-height:40px;padding:0!important;border:1px solid var(--fl-line)!important;border-radius:7px!important;background:transparent!important;color:var(--red)!important;font-size:21px;line-height:1;cursor:pointer}
+.sheet .sal-row-tools .sal-remove-row{flex:none;width:28px;min-width:28px;height:34px;min-height:34px;padding:0!important;border:1px solid var(--fl-line)!important;border-radius:7px!important;background:transparent!important;color:var(--red)!important;font-size:18px;line-height:1;cursor:pointer}
 .sheet .sal-row-tools .sal-remove-row:hover{border-color:var(--red)!important}
-.sheet .sal-add-row{width:100%;min-height:42px;margin:8px 0 0!important;border:1px dashed var(--fl-accent)!important;color:var(--fl-accent-text)!important;background:transparent!important}
+.sheet .sal-add-row{width:100%;min-height:34px;margin:6px 0 0!important;border:1px dashed var(--fl-accent)!important;color:var(--fl-accent-text)!important;background:transparent!important}
 .sheet .sal-add-row:hover{background:var(--fl-accent-soft)!important}
-@media(max-width:759px){.sheet .sal-row-tools select{min-height:44px!important;font-size:16px!important;padding:4px 2px!important}.sheet .sal-row-tools .sal-remove-row{width:38px;min-width:38px;height:44px;min-height:44px}}
+@media(max-width:759px){.sheet .sal-row-tools select{flex-basis:96px;width:96px!important;max-width:96px!important;min-height:44px!important;font-size:14px!important;padding:4px 2px!important}.sheet .sal-row-tools .sal-remove-row{width:38px;min-width:38px;height:44px;min-height:44px}}
+@supports(-webkit-touch-callout:none){
+  @media(max-width:759px){
+    .sheet .sal-edit-table input,.sheet .sal-row-tools select{font-size:16px!important}
+  }
+}
 </style>
 
 <style id="fintech-standard-salary-row-controls">
 .sheet .sal-edit-table tr[hidden],.sheet .sal-edit-table tbody[hidden],.sheet .sal-restore-fixed[hidden]{display:none!important}
-.sheet .sal-row-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
-.sheet .sal-row-actions .sal-add-row,.sheet .sal-row-actions .sal-restore-fixed{width:auto!important;flex:1;min-width:135px;min-height:42px;margin:0!important}
+.sheet .sal-row-actions{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+.sheet .sal-row-actions .sal-add-row,.sheet .sal-row-actions .sal-restore-fixed{width:auto!important;flex:1;min-width:135px;min-height:34px;margin:0!important}
+@media(min-width:760px){
+  body #view:has(.salary-fy-select) .panel{padding:12px!important}
+  body #view:has(.salary-fy-select) .kpi{padding:10px!important}
+  body #view:has(.salary-fy-select) .topbar{padding:12px!important}
+}
+@media(max-width:759px){
+  .sheet .sal-row-actions .sal-add-row,.sheet .sal-row-actions .sal-restore-fixed{min-height:44px}
+}
 </style>
 
 <style id="fintech-dashboard-drilldown">
@@ -6681,6 +6770,19 @@ body #view table tbody tr:not(.picked):not(.cc-msg-added):not(.dayhdr) td{backgr
 @media(hover:hover) and (pointer:fine){
   body #view table tbody tr:not(.picked):not(.cc-msg-added):not(.dayhdr):hover td{background:#e5f6e9!important}
   html[data-fl-palette="dark"] body #view table tbody tr:not(.picked):not(.cc-msg-added):not(.dayhdr):hover td{background:#204536!important}
+}
+</style>
+<style id="fintech-budget-summary-actions">
+.budget-panel{container-type:inline-size}
+body .budget-panel .budget-summary-row{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr)) max-content!important;align-items:stretch}
+.budget-summary-row>.kpi{min-width:0}
+body .budget-summary-row .budget-add{align-self:center;justify-self:start;white-space:nowrap;min-height:40px;min-width:0;padding:8px 12px!important;margin:0!important}
+@media(max-width:759px){
+  body .budget-panel .budget-summary-row{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+  body .budget-summary-row .budget-add{min-height:44px}
+}
+@container(max-width:410px){
+  body .budget-panel .budget-summary-row{grid-template-columns:repeat(2,minmax(0,1fr))!important}
 }
 </style>
 </body>
