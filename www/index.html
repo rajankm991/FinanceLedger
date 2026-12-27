@@ -52,7 +52,7 @@
 })();
 </script>
 <meta name="theme-color" content="#f3f6fb">
-<meta name="build" content="local-685e13283261">
+<meta name="build" content="local-5956f027e5e7">
 <title>Finance Ledger</title>
 <link rel="manifest" href="./manifest.json">
 <link rel="icon" href="icon-192.png">
@@ -654,6 +654,14 @@ function strictLedgerNumber(v){
   if(!/^[+-]?(?:(?:\d+|\d{1,3}(?:,\d{3})+|\d{1,2}(?:,\d{2})*,\d{3})(?:\.\d+)?|\.\d+)$/.test(t)) return null;
   const n=Number(t.replace(/,/g,'')); return Number.isFinite(n)?n:null;
 }
+// Editable amount fields: select a plain zero for immediate replacement, without changing its value.
+function selectZeroAmount(ev){
+  const el=ev.target;
+  if(!el?.matches?.('input[type="text"][inputmode="decimal"],input#f_amt') || el.readOnly || el.disabled || !/^[+-]?(?:0+(?:\.0*)?|\.0+)$/.test(el.value.trim()))return;
+  el.select();
+}
+document.addEventListener('focusin',selectZeroAmount);
+document.addEventListener('click',selectZeroAmount);
 function calendarISO(y,m,d){
   y=Number(y);m=Number(m);d=Number(d);
   if(!Number.isInteger(y)||y<1900||y>9999||!Number.isInteger(m)||m<1||m>12||!Number.isInteger(d)||d<1||d>31)return null;
@@ -1013,7 +1021,7 @@ function rescue(e){
     <button class="loadbtn danger" onclick="rescueReset()">Start fresh</button></p></div>`;
 }
 function rescueSave(){ let raw = ''; try { raw = localStorage.getItem(KEY) || JSON.stringify(S); } catch(e){ raw = JSON.stringify(S); } download('finance_ledger_data_' + today() + '.json', raw, 'application/json'); }
-function rescueReset(){ if (!confirm('Delete everything stored in this browser and start with an empty ledger? Download your data first if you want a copy.')) return; S=seedState();if(!save())return;purgeLedgerBackups();ui.tab='home';render(); }
+function rescueReset(){ if (!confirm('Delete everything stored in this browser and start with an empty ledger? Download your data first if you want a copy.')) return; S=seedState();if(!save())return;clearSheetDrafts();purgeLedgerBackups();ui.tab='home';render(); }
 function go(t){
   const inTab = !!(history.state && history.state.tab && history.state.tab !== 'home');
   if (t === 'home' && inTab){ history.back(); return; }          // the popstate handler below shows the Dashboard
@@ -1332,13 +1340,13 @@ function cfPeopleHtml(){
       <div class="m">${cfNetSide(p.net)>0?'owes you':cfNetSide(p.net)<0?'you owe':'settled'}</div></div></div></div>`).join('') || '<div class="empty">No entries yet. Tap + to add one.</div>';
 }
 function vLending(){
-  return topbar('Cashflow', 'Track balances by person', '') + `
+  return topbar('Cashflow', 'Track balances by person', `<button class="loadbtn" onclick="txForm(0,'Cashflow')">+ Add transaction</button>`) + `
   <div id="cfSummary"></div>
   <div class="panel"><h3><span>🤝</span> Balance per person <small>Tap a name to view entries</small></h3>
     <div class="field" style="margin:0 0 8px"><label>Sort by</label>
       <select onchange="ui.cfPeopleSort=this.value;$('cfPeople').innerHTML=cfPeopleHtml()">${[...CF_PSORT].sort((a,b)=>a[1].localeCompare(b[1])).map(([k, l]) => `<option value="${k}" ${ui.cfPeopleSort===k?'selected':''}>${l}</option>`).join('')}</select></div>
     <div id="cfPeople">${cfPeopleHtml()}</div></div>
-  <div class="footnote">Add, edit or delete entries in <b>Transactions → Cashflow</b>.</div>`;
+  <div class="footnote">Add entries here; edit or delete them in <b>Transactions → Cashflow</b>.</div>`;
 }
 function drawCf(){
   const P = people(), g = P.reduce((a,p)=>a+p.given,0), r = P.reduce((a,p)=>a+p.received,0);
@@ -1381,13 +1389,14 @@ function shiftMonth(iso, k){      // same day, k months later (30 Jan + 1 month 
 }
 function copyForm(k, ids){        // ids: one entry from its edit form; otherwise the ticked rows
   ids = ids || pickIds(k); if (!ids.length) return;
+  const draftKey=sheetDraftIds('copy:'+k,ids);if(resumeSheetDraft(draftKey))return;
   const n = ids.length, P = PICK[k];
   sheet('Copy ' + n + ' ' + (n === 1 ? P.one : P.many), `
     <label>Date for the copies</label>
     <select id="cp_mode" onchange="$('cp_dwrap').style.display=this.value==='pick'?'block':'none'"><option value="next">Same day, next month</option><option value="pick">Pick a date…</option></select>
     <div id="cp_dwrap" style="display:none"><input id="cp_date" type="date" value="${today()}" style="margin-top:6px"></div>
     <p class="note">Everything else is copied as it is, so you can reuse it later. Open any copy afterwards to change it.${k === 'cc' ? ' Copies start with Added_Txn = No.' : ''}</p>`,
-    `${B('Cancel', 'light', 'closeSheet()')}${B('Copy', '', `copyDo('${k}',[${ids.join(',')}])`)}`);
+    `${B('Cancel', 'light', 'closeSheet()')}${B('Copy', '', `copyDo('${k}',[${ids.join(',')}])`)}`,draftKey);
 }
 function copyDo(k, ids){
   const pick = $('cp_mode').value === 'pick', date = pick ? ($('cp_date').value || today()) : null, src = PICK[k].list(), dates = new Set(); let n = 0;
@@ -1563,12 +1572,13 @@ function ccMsgParseOne(raw){
 }
 function ccMsgParse(text){return ccMsgBlocks(text).map(ccMsgParseOne).filter(Boolean);}
 function ccMessageForm(){
+  const draftKey=sheetDraftKey('cardMessage');if(resumeSheetDraft(draftKey))return;
   sheet('Add entry by message (Paste)', `
     <p class="note" style="margin-top:0">Paste one or more bank / credit-card messages. The app will fetch the amount, date, Card_Type, Mode and merchant/description from the message.</p>
     <label>Paste message</label>
     <textarea id="cc_msg_paste" rows="12" class="ptxt" placeholder="Paste your bank SMS / notification here…"></textarea>
     <div id="cc_msg_preview" class="note" style="margin-top:8px"></div>`,
-    `${B('Cancel','light','closeSheet()')}${B('Fetch & Add entries','','ccMessageAdd()')}`);
+    `${B('Cancel','light','closeSheet()')}${B('Fetch & Add entries','','ccMessageAdd()')}`,draftKey);
   const ta = $('cc_msg_paste');
   if (ta) ta.addEventListener('input', ccMsgPreview);
 }
@@ -1597,6 +1607,7 @@ function ccMessageAdd(){
 }
 
 function ccForm(id, draft){
+  const draftKey=sheetDraftKey('cc',id||0);if(resumeSheetDraft(draftKey))return;
   const L = ccLists(), base = id ? S.cards.find(x => x.id === id) : {cardType: L.types[0] || '', mode: L.modes[0] || '', date: today(), amount: '', cashback: 0, desc: '', added: false};
   if (!base) return;
   const c = draft ? {...base, ...draft} : base;
@@ -1611,7 +1622,7 @@ function ccForm(id, draft){
     <label>CashBack</label>${(()=>{const vals=[...new Set([...(ccLists().cashback||[]),c.cashback])].sort((a,b)=>a-b);return `<select id="cc_cb" onchange="ccPick('cc_cb',this)">${opts(vals,c.cashback)}<option value="__new">+ Add new…</option><option value="__edit">✎ Edit list…</option></select><input id="cc_cb_new" type="text" inputmode="decimal" min="0" max="100" step="0.01" placeholder="New cashback %" style="display:none;margin-top:6px">`})() }
     <label>Desc</label><input id="cc_desc" value="${esc(c.desc)}">
     <label>Added_Txn</label><select id="cc_added">${opts(['No', 'Yes'], c.added ? 'Yes' : 'No')}</select>`,
-    `${id ? B('Delete', 'danger', `ccDel(${id})`) : ''}${id ? B('Copy', 'light', `copyForm('cc',[${id}])`) : ''}${B('Cancel', 'light', 'closeSheet()')}${B('Save', '', `ccSave(${id || 0})`)}`);
+    `${id ? B('Delete', 'danger', `ccDel(${id})`) : ''}${id ? B('Copy', 'light', `copyForm('cc',[${id}])`) : ''}${B('Cancel', 'light', 'closeSheet()')}${B('Save', '', `ccSave(${id || 0})`)}`,draftKey);
 }
 function ccPick(sid, el){
   if (el.value === '__edit'){      // keep what has been typed so far, edit the list, then come back to this form
@@ -1627,7 +1638,7 @@ function ccListForm(kind){
   sheet('Edit ' + label + ' list', `<p class="note" style="margin-top:0">Delete the choices you do not use, or add new ones. Entries that already have a deleted choice keep it.</p>
     ${arr.map((n, i) => `<div class="rowline" style="padding:6px 0;border-bottom:1px solid var(--card-line);align-items:center"><span>${esc(kind==='cashback'?n+'%':n)}${used(n) ? ` <small class="m">· used in ${used(n)}</small>` : ''}</span><span style="display:flex;gap:5px">${B('✎ Edit','light',`ccListRename('${kind}',${i})`)}${B('✕ Delete', 'danger', `ccListDel('${kind}',${i})`)}</span></div>`).join('') || '<p class="note">The list is empty.</p>'}
     <label>Add a choice</label><div style="display:flex;gap:6px"><input id="ccl_new" type="${kind==='cashback'?'number':'text'}" min="0" max="100" step="0.01" placeholder="New ${label}" style="flex:1"><button class="loadbtn" onclick="ccListAdd('${kind}')">Add</button></div>`,
-    B('Done', '', 'ccListDone()'));
+    B('Done', '', 'ccListDone()'),sheetDraftKey('cc',ui.ccEditId||0));
 }
 function ccListDel(kind, i){
   const L = ccLists(), nm = L[kind][i], fld = kind === 'types' ? 'cardType' : kind === 'modes' ? 'mode' : 'cashback';
@@ -1700,6 +1711,7 @@ function ccDerive(todo){   // todo: card entries, oldest first -> what their Tra
 function ccAddTxnForm(){   // ticked entries that are still Added_Txn = No become ONE entry (merged when there are several): an Expense / Income / Investment line, or a Given / Received Cashflow line, in Transactions
   const all = pickIds('cc').map(id => S.cards.find(c => c.id === id)), todo = all.filter(c => !c.added).sort((a, b) => a.date.localeCompare(b.date) || a.id - b.id), skipped = all.length - todo.length;
   if (!todo.length) return toast(all.length ? 'Those entries are already Added_Txn = Yes' : 'Tick the entries first');
+  const draftKey=sheetDraftIds('cardMove',todo.map(c=>c.id));if(resumeSheetDraft(draftKey))return;
   const D = ccDerive(todo), {total, date, desc, notes, pay} = D, one = todo.length === 1;
   sheet('Move to Transactions', `
     <p class="note" style="margin-top:0">${one ? 'This entry becomes one entry' : `These <b>${todo.length}</b> entries are merged into <b>one</b> entry`} in Transactions.${skipped ? ` ${skipped} already marked Yes ${skipped === 1 ? 'was' : 'were'} left out.` : ''} They then leave Daily Card Exp: the transaction can be edited in Transactions like any other.</p>
@@ -1712,7 +1724,7 @@ function ccAddTxnForm(){   // ticked entries that are still Added_Txn = No becom
     <div id="ca_tx2"><label>Category</label><select id="ca_cat">${opts(['', ...catNames('Expense')], '')}</select></div>
     <label>Payment mode</label><select id="ca_pay">${opts(PAY, pay)}</select>
     <label>Notes</label><input id="ca_notes" value="${esc(notes)}">`,
-    `${B('Cancel', 'light', 'closeSheet()')}${B('Move', '', `ccAddTxn([${todo.map(c => c.id).join(',')}])`)}`);
+    `${B('Cancel', 'light', 'closeSheet()')}${B('Move', '', `ccAddTxn([${todo.map(c => c.id).join(',')}])`)}`,draftKey);
 }
 function caType(){   // Type = Cashflow: Given / Received + Person instead of Description and Category
   const cf = $('ca_type').value === 'Cashflow'; $('ca_cf').style.display = cf ? 'block' : 'none'; $('ca_tx1').style.display = cf ? 'none' : 'block'; $('ca_tx2').style.display = cf ? 'none' : 'block';
@@ -1918,7 +1930,7 @@ document.addEventListener('change',e=>{const el=e.target?.closest?.('[onchange]'
 function lockForgot(){      // the lock cannot be opened without the PIN, so the only way out is to erase this device's data (backups and Google Drive are not touched)
   if (!confirm('Forgot your PIN?\n\nThe only way back in is to erase everything stored on this device and turn the lock off. Your Excel / JSON backups and your Google Drive copy are not touched.\n\nErase this device and continue?')) return;
   if (!confirm('Last check: all data on this device will be deleted.')) return;
-  S=seedState();if(!save(false))return;purgeLedgerBackups();
+  S=seedState();if(!save(false))return;clearSheetDrafts();purgeLedgerBackups();
   clearTimeout(syncTimer);syncSet({on:false,rt:'',linked:0,base:0,dirty:false,err:'',email:'',gname:''});devTok=null;clearDriveSession();
   try{localStorage.removeItem(AUTH_KEY);}catch(_){}authMem=null;
   ui.salFy=null;ui.tab='home';lockSave(null);padClose();render();gateShow();
@@ -2102,6 +2114,11 @@ const SAL_REMOVED_HEADER='Removed standard components';
 const SAL_ROW_ORDER_HEADER='Salary row order';
 const salTableList = p => p === 'su' ? SAL_ANN : SAL_MONTH;
 const salDisplayAmount = n => Number.isFinite(n) ? String(Number(n.toFixed(2))) : '';
+// A blank editable salary input already reads as zero; calculated Monthly keeps its numeric display.
+function salEditableAmount(n,readOnly=false){
+  const shown=salDisplayAmount(n);
+  return !readOnly&&shown==='0'?'':shown;
+}
 const salAmountIds = (p,k) => p === 'su' ? [p+'_monthly_'+k,p+'_'+k] : [p+'_'+k,p+'_annual_'+k];
 const salFactor = k => k === 'incentive' ? 1 : 12;
 const salExtraDrafts={su:[],sm:[]},salRemovedDrafts={su:[],sm:[]},salOptionalDrafts={su:[],sm:[]},salRetiredDrafts={su:[],sm:[]},salRowDrafts={su:[],sm:[]};
@@ -2168,9 +2185,9 @@ function salRestoreFixedRows(p){
 const salResetPending={su:null,sm:null};
 function salClearDraft(p,removeRows=false){
   if(!salRowDrafts[p])return;
-  // Zero both inputs, including calculated monthly fields and any hidden fixed rows.
+  // Clear editable amounts; calculated monthly fields still show zero.
   for(const k of salRowDrafts[p]){
-    for(const id of salAmountIds(p,k)){const el=$(id);if(el)el.value='0';}
+    for(const id of salAmountIds(p,k)){const el=$(id);if(el)el.value=salEditableAmount(0,el.readOnly);}
   }
   if(removeRows){
     for(const [k] of salTableList(p)){
@@ -2221,8 +2238,8 @@ function salTreatmentSelect(p,k,kind,label){
 function salExtraRowHtml(p,id,r,kindFor=key=>salDraftTreatment(p,key)){
   const k='custom_'+id, [mid,aid]=salAmountIds(p,k), desc=r?.description||'', kind=r?.kind||'Add', value=r?.annual||0;
   return `<tr id="${p}_extra_row_${id}" class="sal-custom-row"><td><input id="${p}_desc_${k}" type="text" maxlength="120" placeholder="New component" aria-label="Custom salary description" oninput="salExtraPreview('${p}')" value="${esc(desc)}"></td>
-    <td><input id="${mid}" type="text" inputmode="decimal" aria-label="Custom component monthly amount" value="${salDisplayAmount(value/12)}" ${salMonthlyLockAttrs(kind)} oninput="salTableChange('${p}','${k}','monthly')"></td>
-    <td><input id="${aid}" type="text" inputmode="decimal" aria-label="Custom component annualized amount" value="${salDisplayAmount(value)}" oninput="salTableChange('${p}','${k}','annualized')"></td>
+    <td><input id="${mid}" type="text" inputmode="decimal" aria-label="Custom component monthly amount" placeholder="0" value="${salEditableAmount(value/12,kind==='CTC only')}" ${salMonthlyLockAttrs(kind)} oninput="salTableChange('${p}','${k}','monthly')"></td>
+    <td><input id="${aid}" type="text" inputmode="decimal" aria-label="Custom component annualized amount" placeholder="0" value="${salEditableAmount(value)}" oninput="salTableChange('${p}','${k}','annualized')"></td>
     <td class="sal-treatment-cell"><div class="sal-row-tools">${salTreatmentSelect(p,k,kind,'Custom component')}${salMoveButtons(p,k,desc||'custom component',kindFor)}<button type="button" class="sal-remove-row" title="Remove this component" aria-label="Remove custom salary component" onclick="salRemoveExtraRow('${p}',${id})">×</button></div></td></tr>`;
 }
 function salExtraPreview(p){ if(p==='su')salAnnPreview(p); else salPreview(p); }
@@ -2288,7 +2305,7 @@ function salTableChange(p,k,side){
   if(salDraftTreatment(p,k)==='CTC only')side='annualized';
   const source = side === 'monthly' ? m : a, other = side === 'monthly' ? a : m;
   const n = salInputAmount(source), converted = n === null ? NaN : side === 'monthly' ? n*salFactor(k) : n/salFactor(k);
-  other.value = String(source.value).trim() === '' || !Number.isFinite(converted) ? '' : salDisplayAmount(converted);
+  other.value = salEditableAmount(converted,other.readOnly);
   if (p === 'su') salAnnPreview(p); else salPreview(p);
 }
 function salRead(p){ return salTableRead(p); }
@@ -2344,8 +2361,8 @@ function salTableFields(p,c){
   for(const [k,l] of fixed){
     const [mid,aid]=salAmountIds(p,k),value=c[k]||0,annual=SAL_ANN_ONE[k]?value:value*salFactor(k),monthly=SAL_ANN_ONE[k]?value/12:value,treatment=salKind(c,k);
     rowHtml[k]=`<tr id="${p}_fixed_${k}" class="sal-fixed-row" ${salDraftIsHidden(p,k)?'hidden':''}><td><input id="${p}_desc_${k}" type="text" maxlength="120" aria-label="${esc(l)} description" title="${esc(l)} · calculation category" value="${esc(labels[k]||l)}"></td>
-      <td><input id="${mid}" type="text" inputmode="decimal" aria-label="${esc(l)} monthly" value="${salDisplayAmount(monthly)}" ${salMonthlyLockAttrs(treatment)} oninput="salTableChange('${p}','${k}','monthly')"></td>
-      <td><input id="${aid}" type="text" inputmode="decimal" aria-label="${esc(l)} annualized" value="${salDisplayAmount(annual)}" oninput="salTableChange('${p}','${k}','annualized')"></td>
+      <td><input id="${mid}" type="text" inputmode="decimal" aria-label="${esc(l)} monthly" placeholder="0" value="${salEditableAmount(monthly,treatment==='CTC only')}" ${salMonthlyLockAttrs(treatment)} oninput="salTableChange('${p}','${k}','monthly')"></td>
+      <td><input id="${aid}" type="text" inputmode="decimal" aria-label="${esc(l)} annualized" placeholder="0" value="${salEditableAmount(annual)}" oninput="salTableChange('${p}','${k}','annualized')"></td>
       <td class="sal-treatment-cell"><div class="sal-row-tools">${salTreatmentSelect(p,k,treatment,l)}${salMoveButtons(p,k,labels[k]||l,kindFor)}<button type="button" class="sal-remove-row" aria-label="Remove ${esc(l)}" title="Remove this component" onclick="salRemoveFixedRow('${p}','${k}')">×</button></div></td></tr>`;
   }
   extras.forEach((r,i)=>{rowHtml[customKeys[i]]=salExtraRowHtml(p,salExtraDrafts[p][i],r,kindFor);});
@@ -2380,13 +2397,14 @@ function salReapply(start, prev, createTo){   // months already on record from `
   return n;
 }
 function salRevForm(revYm){
+  const draftKey=sheetDraftKey('su',revYm||'new');if(resumeSheetDraft(draftKey))return;
   const rv = revYm ? (S.salRevs || []).find(v => v.ym === revYm) : null, c = rv || salCurrent() || SAL_BLANK, ed = !!rv;
   sheet(ed ? 'Edit salary revision' : 'Update current salary', `
     <p class="note" style="margin:4px 0 0">Revisions apply from the effective month.${ed ? ' Existing months from that date update; bonuses stay.' : ' Choose whether to apply to one month or onwards.'}</p>
     <label>Effective from</label><input id="su_ym" type="month" value="${ed ? rv.ym : ymNow()}">
     ${ed ? '' : '<label>Apply to</label><select id="su_to"><option value="now">From the effective month onwards</option><option value="one">Effective month only (not stored as a revision)</option></select>'}
     ${salAnnFields('su', c)}`,
-    `${ed ? `<button class="loadbtn danger" onclick="delSalRev('${rv.ym}')">Delete</button>` : ''}${B('Cancel','light','closeSheet()')}${B(ed ? 'Save changes' : 'Save salary','',`saveSalaryUpdate('${ed ? rv.ym : ''}')`)}`);
+    `${ed ? `<button class="loadbtn danger" onclick="delSalRev('${rv.ym}')">Delete</button>` : ''}${B('Cancel','light','closeSheet()')}${B(ed ? 'Save changes' : 'Save salary','',`saveSalaryUpdate('${ed ? rv.ym : ''}')`)}`,draftKey);
   salAnnPreview('su');
 }
 function salUpdateForm(){ salRevForm(''); }
@@ -2432,11 +2450,12 @@ function salRevPanel(){
     : '<div class="empty">No revision yet. When you update your salary (even for a future month), the increment is saved here.</div>'}</div>`;
 }
 function salAddForm(){   // add (or fill in) any single month, up to the last completed one
+  const draftKey=sheetDraftKey('sm','new');if(resumeSheetDraft(draftKey))return;
   const last = salSorted().pop(), cap = ymPrev();
   let def = last ? ymNext(last.ym) : cap; if (def > cap) def = cap;
   sheet('Add a month', `<label>Month</label><input id="sa_ym" type="month" value="${def}" max="${cap}" onchange="salAddPick(this.value)">
     <div id="sa_body"></div>`,
-    `${B('Cancel','light','closeSheet()')}${B('Save month','','saveSalAdd()')}`);
+    `${B('Cancel','light','closeSheet()')}${B('Save month','','saveSalAdd()')}`,draftKey);
   salAddPick(def);
 }
 function salAddPick(ym){   // fields follow the chosen month: its own record if there is one, otherwise the month before it
@@ -2453,11 +2472,12 @@ function saveSalAdd(){
   ui.salFy = fyLabel(ym); saveSalMonth(ym);
 }
 function salMonthForm(ym){
+  const draftKey=sheetDraftKey('sm',ym);if(resumeSheetDraft(draftKey))return;
   const ex = S.salary.find(r => r.ym === ym);
   const prior = salSorted().filter(r => r.ym < ym).pop() || salCurrent() || SAL_BLANK;
   const c = ex || {...prior, incentive:0,salaryTreatments:salCleanTreatments(prior.salaryTreatments,false)};
   sheet(ymLabel(ym), `<p class="note" style="margin:4px 0 0">${ex ? (ex.auto ? 'Carried forward automatically from the previous month. Change anything that differs and Save.' : 'Edit this month.') : 'Not recorded yet. Prefilled from the previous month.'}</p>${salFields('sm', c, true)}`,
-    `${ex ? `<button class="loadbtn danger" onclick="delSalMonth('${ym}')">Delete</button>` : ''}${B('Cancel','light','closeSheet()')}<button class="loadbtn" onclick="saveSalMonth('${ym}')">Save</button>`);
+    `${ex ? `<button class="loadbtn danger" onclick="delSalMonth('${ym}')">Delete</button>` : ''}${B('Cancel','light','closeSheet()')}<button class="loadbtn" onclick="saveSalMonth('${ym}')">Save</button>`,draftKey);
   salPreview('sm');
 }
 function saveSalMonth(ym){
@@ -2594,7 +2614,7 @@ async function logoutDo(){
     closeSheet(); toast('Saving to Drive…'); try { await syncRun(); } catch(e){}
     if (syncCfg().dirty && !confirm('Some recent changes could not be uploaded to Drive (offline?). Log out and clear anyway?')) return;
   }
-  S=seedState();if(!save(false))return;purgeLedgerBackups();ui.salFy=null;
+  S=seedState();if(!save(false))return;clearSheetDrafts();purgeLedgerBackups();ui.salFy=null;
   clearTimeout(syncTimer); syncSet({on:false,rt:'',linked:0,base:0,dirty:false,err:'',email:'',gname:''});devTok=null;clearDriveSession();
   try{localStorage.removeItem(AUTH_KEY);}catch(_){}authMem=null;
   const captureCleared=await pauseNativeCapture();
@@ -2605,23 +2625,25 @@ async function logoutDo(){
 /* right after signing in (Google or guest): ask for the profile details once; Google's name is filled in already */
 function profileAsk(){
   stopGuideSetup();
+  const draftKey=sheetDraftKey('profile');if(resumeSheetDraft(draftKey))return;
   const s = S.settings;
   sheet('Set up your profile', `<p class="note" style="margin-top:0">Change these later in Settings.</p>
     <div class="field" style="min-width:0;margin-bottom:10px"><label>Name</label><input id="o_name" value="${esc(s.name)}" placeholder="Your name"></div>
     <div class="toolbar" style="margin:0"><div class="field"><label>Currency symbol</label><input id="o_cur" value="${esc(s.currency || '₹')}"></div>
     <div class="field"><label>Monthly income target</label><input id="o_tgt" type="text" inputmode="decimal" value="${s.incomeTarget || ''}" placeholder="0"></div></div>`,
-    B('Skip','light','profileDone(false)') + B('Save &amp; continue','','profileDone(true)'));
+    B('Skip','light','profileDone(false)') + B('Save &amp; continue','','profileDone(true)'),draftKey);
 }
 const TAB_KEYS = ['showSalary', 'showCashflow', 'showCards'];
 const needsTabsAsk = () => !S.settings.tabsAsked && !TAB_KEYS.some(k => k in S.settings);
 function maybeAskTabs(){ if (!authGet() || $('gate') || $('sheet') || $('welcome_overlay') || !needsTabsAsk()) return; tabsAsk(); }
 function tabsAsk(){   // shown once, right after signing in (and once for people who were already signed in)
+  const draftKey=sheetDraftKey('tabs');if(resumeSheetDraft(draftKey))return;
   const initiallyChecked = k => S.settings[k] !== false;
   const row = (k, name, hint) => `<label style="display:flex;align-items:flex-start;gap:10px;cursor:pointer;margin:10px 0"><input type="checkbox" id="tp_${k}" ${initiallyChecked(k) ? 'checked' : ''} onchange="tabsPickSync()" style="width:20px;height:20px;margin:2px 0 0;flex:none"><span><b>${name}</b><br><span class="note" style="margin:0">${hint}</span></span></label>`;
   sheet('Choose your tabs', `<p class="note" style="margin-top:0">All optional tabs are selected. Uncheck any you do not need. Change them later in Settings → Tabs.</p>
     <p style="margin:0 0 2px"><button type="button" class="loadbtn light" id="tp_all" onclick="tabsPickAll()">${TAB_KEYS.every(initiallyChecked) ? '☐ Clear all' : '☑ Select all'}</button></p>
     ${row('showSalary', 'Salary', 'Pay, revisions and automatic entries')}${row('showCashflow', 'Cashflow', 'Given/received by person')}${row('showCards', 'Inbox &amp; Daily Card Exp', 'Payment alerts and card expenses')}`,
-    B('Skip','light','tabsDone(false)') + B('Save &amp; continue','','tabsDone(true)'));
+    B('Skip','light','tabsDone(false)') + B('Save &amp; continue','','tabsDone(true)'),draftKey);
 }
 function tabsPickSync(){ const b = $('tp_all'); if (b) b.textContent = TAB_KEYS.every(k => $('tp_' + k) && $('tp_' + k).checked) ? '☐ Clear all' : '☑ Select all'; }
 function tabsPickAll(){ const all = TAB_KEYS.every(k => $('tp_' + k) && $('tp_' + k).checked); TAB_KEYS.forEach(k => { const e = $('tp_' + k); if (e) e.checked = !all; }); tabsPickSync(); }
@@ -2704,18 +2726,19 @@ function vGuide(){
   <h4>1 · Get started</h4>
   <ul><li>Choose Guest (local) or Google (Drive sync). Read More opens this guide; finish it to set up your profile.</li>
   <li>Desktop: hover over the compact sidebar; click its logo to pin/collapse. Mobile: use bottom tabs. Drag the floating + to reposition it.</li>
+  <li>Accidentally close an editable window? Reopen the same form to recover its unfinished draft. Cancel, Skip or successful Save discards that draft; logout, data replacement or restarting the app clears all drafts. PIN and destructive confirmations are not retained.</li>
   <li>Choose your tabs starts with all optional tabs checked. Save &amp; continue to enable them; Skip leaves them off. Settings → Tabs keeps your data; set profile, currency, target, categories, display size and appearance there.</li>
   <li>Install the HTTPS site from Chrome via Install app or Add to Home screen. Web and APK storage are separate; transfer with JSON or Drive.</li></ul>
   <h4>2 · Transactions and Cashflow</h4>
-  <ul><li>Use <b>+ Add transaction</b> or the floating +. Choose Income, Expense, Investment or Cashflow; enter date, amount and details. Amount supports calculator expressions and decimals.</li>
-  <li>Cashflow needs a Person and Given/Received. Select a person for their entries. Net zero may include offsetting balances. Balance = Income − Expense − Investment − (Given − Received).</li>
+  <ul><li>Use <b>+ Add transaction</b> or the floating +. Choose Income, Expense, Investment or Cashflow; enter date, amount and details. Amount supports calculator expressions and decimals. Tap a zero to replace it directly.</li>
+  <li>Cashflow needs a Person and Given/Received. Use + Add transaction on Cashflow to open the same form; Person → Add new opens the list. Add a name, then Done returns to your draft with that person selected. Select a person to view their entries. Net zero may include offsetting balances. Balance = Income − Expense − Investment − (Given − Received).</li>
   <li>Filter by date, type, category or person; search, sort, group by date (remembered, initially off), select to copy or tap to edit/delete. Desktop dropdowns support keyboard search.</li>
   <li>Reset filters: once for current month; twice quickly for all dates.</li></ul>
   <h4>3 · Dashboard</h4>
   <ul><li>Choose year/month. Tap any dashboard tile, month/year or table amount to filter Transactions. Balance and ratio tiles open all types for that period. Overall Balance and Running net include earlier entries through its end date. Given/Received filter separately.</li>
   <li>Graphs &amp; Analytics: annual/monthly charts (three bars, balance line). Tap a category row for matching entries.</li></ul>
   <h4>4 · Salary</h4>
-  <ul><li>Select FY; use Update current salary or + Add month. Edit existing rows, descriptions, amounts and treatment.</li>
+  <ul><li>Select FY; use Update current salary or + Add month. Edit existing rows, descriptions, amounts and treatment. Blank amount fields count as zero.</li>
   <li>Add = cash earnings; Deduct = deductions; CTC only = annual benefit. Edit Annualized for CTC-only rows; gray Monthly is calculated. Use + Add row, ↑/↓, × or Restore standard rows; Clear amounts / All rows: click once to clear amounts; twice quickly to remove all editable rows (confirm). Treatment moves rows to Deductions. Save applies changes.</li>
   <li>In-hand = cash earnings − deductions. Annual Gross Compensation includes company PF; Annual Total Compensation adds annual incentive; Total CTC adds other benefits. Employee PF is separate; one-off bonus is not multiplied by 12. Gray subtotals are calculated.</li>
   <li>Legacy rows remain saved. Automatic posting uses in-hand from this month; disabling it retains posted entries.</li></ul>
@@ -2753,23 +2776,82 @@ async function reloadLatest(){
 }
 
 /* ---------- sheets / forms ---------- */
-function sheet(title, body, acts){
-  dropSheet();
-  const d = document.createElement('div'); d.className='sheet-bg'; d.id='sheet';
-  d.innerHTML = `<div class="sheet" role="dialog" aria-label="${esc(title)}"><h3>${esc(title)}</h3>${body}<div class="acts">${acts}</div></div>`;
-  d.addEventListener('click', e => { if (e.target===d) closeSheet(); });
-  document.body.appendChild(d); document.body.classList.add('sheet-open');     // the floating bars hide while a form is open, so they never cover its buttons
-  try { if (hist.closing) hist.reopen = true; else if (!(history.state && history.state.sheet)) history.pushState({sheet:1}, ''); } catch(e){}   // one history entry per open form, so Back closes the form
+// Unsaved form drafts live only in this running app, not in storage, exports or Drive.
+const sheetDrafts=new Map();
+const sheetDraftKey=(kind,id='')=>kind+':'+JSON.stringify(id);
+const sheetDraftIds=(kind,ids)=>sheetDraftKey(kind,[...ids].map(String).sort());
+const sheetDraftKind=key=>String(key||'').split(':',1)[0];
+const sheetDraftUi={tx:['txEditId','customReturn'],cc:['ccEditId','ccCur','ccDraft'],approve:['dstIds','dstCf'],group:['gIds']};
+const draftClone=v=>v===undefined?undefined:JSON.parse(JSON.stringify(v));
+function sheetDraftContext(key){
+  const kind=sheetDraftKind(key),fields=sheetDraftUi[kind]||[],context={ui:Object.fromEntries(fields.map(k=>[k,draftClone(ui[k])]))};
+  if(kind==='su'||kind==='sm')context.salary=[salExtraDrafts,salRemovedDrafts,salOptionalDrafts,salRetiredDrafts,salRowDrafts].map(store=>draftClone(store[kind]));
+  return context;
 }
-function dropSheet(){
-  const s=$('sheet');
-  const dismissedProfile = s && s.querySelector('#o_name') && authGet() && !authGet().profileDone;
-  if (s) s.remove(); document.body.classList.remove('sheet-open');
-  if (dismissedProfile) setTimeout(() => { if (authGet() && !authGet().profileDone && !$('sheet') && !$('gate')) welcomeReplay(true); }, 0);
+function sheetDraftRestoreContext(key,context){
+  for(const [k,v] of Object.entries(context.ui))ui[k]=draftClone(v);
+  const kind=sheetDraftKind(key);
+  if(context.salary)[salExtraDrafts,salRemovedDrafts,salOptionalDrafts,salRetiredDrafts,salRowDrafts].forEach((store,i)=>{store[kind]=draftClone(context.salary[i]);});
 }
-function closeSheet(){
-  if (!$('sheet')) return; dropSheet();
-  try { if (history.state && history.state.sheet){ hist.closing = true; history.back(); } } catch(e){}
+function sheetDraftSettleReset(s,preserve){
+  const p=sheetDraftKind(s._draftKey);
+  if(p!=='su'&&p!=='sm')return;
+  const pending=salResetPending[p];if(!pending)return;
+  clearTimeout(pending.timer);salResetPending[p]=null;
+  // A single, already-requested clear is committed to the draft before parking.
+  if(preserve&&$(p+'_clear_amounts')===pending.button)salClearDraft(p);
+}
+function attachSheet(d){
+  document.body.appendChild(d);document.body.classList.add('sheet-open');
+  try{if(hist.closing)hist.reopen=true;else if(!(history.state&&history.state.sheet))history.pushState({sheet:1},'');}catch(e){}
+}
+function resumeSheetDraft(key){
+  const draft=sheetDrafts.get(key);if(!draft)return false;
+  sheetDrafts.delete(key);
+  dropSheet(true);sheetDraftRestoreContext(key,draft.context);
+  attachSheet(draft.node);
+  if(draft.node.querySelector('.sheet'))draft.node.querySelector('.sheet').scrollTop=draft.scroll;
+  toast('Draft restored');return true;
+}
+function sheet(title, body, acts, draftKey=null){
+  const prior=$('sheet');
+  // A related sub-window (e.g. category/person list) replaces the same form;
+  // a different window parks any recoverable draft instead of dropping it.
+  dropSheet(!!prior?._draftKey&&prior._draftKey!==draftKey);
+  const d=document.createElement('div');d.className='sheet-bg';d.id='sheet';d._draftKey=draftKey;
+  d.innerHTML=`<div class="sheet" role="dialog" aria-label="${esc(title)}"><h3>${esc(title)}</h3>${body}<div class="acts">${acts}</div></div>`;
+  d.addEventListener('click',e=>{if(e.target===d)closeSheet(true);});
+  attachSheet(d);
+}
+function dropSheet(preserve=false){
+  const s=$('sheet');let kept=false;
+  const dismissedProfile=s&&s.querySelector('#o_name')&&authGet()&&!authGet().profileDone;
+  if(s){
+    const key=s._draftKey;
+    if(key){
+      const canKeep=preserve===true&&!s.querySelector('input[type="password"],input[type="file"]');
+      sheetDraftSettleReset(s,canKeep);
+      if(canKeep){sheetDrafts.set(key,{node:s,context:sheetDraftContext(key),scroll:s.querySelector('.sheet')?.scrollTop||0});kept=true;}
+      else sheetDrafts.delete(key);
+    }
+    s.remove();
+  }
+  document.body.classList.remove('sheet-open');
+  if(dismissedProfile)setTimeout(()=>{if(authGet()&&!authGet().profileDone&&!$('sheet')&&!$('gate'))welcomeReplay(true);},0);
+  return kept;
+}
+// Explicit Cancel/Skip, successful Save or Delete use the default discard path.
+function closeSheet(preserve=false){
+  if(!$('sheet'))return;
+  const kept=dropSheet(preserve===true);
+  try{if(history.state&&history.state.sheet){hist.closing=true;history.back();}}catch(e){}
+  if(kept)toast('Draft kept — reopen this form to continue');
+}
+function clearSheetDrafts(){
+  sheetDrafts.clear();
+  if($('sheet')?._draftKey)closeSheet();
+  ui.customReturn=null;ui.ccDraft=null;ui.ccCur=null;
+  for(const p of ['su','sm']){if(salResetPending[p])clearTimeout(salResetPending[p].timer);salResetPending[p]=null;[salExtraDrafts,salRemovedDrafts,salOptionalDrafts,salRetiredDrafts,salRowDrafts].forEach(store=>{store[p]=[];});}
 }
 /* Android Back / browser Back: close the open form first, then return to the Dashboard, and only then leave the app */
 const hist = {closing:false, reopen:false, then:null};
@@ -2777,7 +2859,7 @@ addEventListener('popstate', e => {
   const st = e.state || {};
   if (hist.closing){ hist.closing = false; const fn = hist.then; hist.then = null; if (fn){ fn(); return; } if (hist.reopen){ hist.reopen = false; if ($('sheet')) history.pushState({sheet:1}, ''); return; } }
   if (st.sheet) return;
-  dropSheet();
+  if(dropSheet(true))toast('Draft kept — reopen this form to continue');
   const t = st.tab || 'home';
   if (t !== ui.tab){ ui.tab = t; ui.limit = 100; ui.climit = 100; render(); scrollTo(0,0); }
 });
@@ -2792,11 +2874,12 @@ function hwBack(){
   const t = Date.now(); if (t - hw.last < 350) return true; hw.last = t;      // the same press can arrive through two events
   if ($('lockscr')){ if (lk.cancel){ lk.cancel(); return true; } if (t - hw.exitAt < 2000) return false; hw.exitAt = t; toast('Press back again to exit'); return true; }   // on the PIN screen
   if ($('welcome_overlay')) return true;
-  if ($('sheet')){ closeSheet(); return true; }
+  if ($('sheet')){ closeSheet(true); return true; }
   if (ui.tab !== 'home'){ go('home'); return true; }
   if (t - hw.exitAt < 2000) return false;
   hw.exitAt = t; toast('Press back again to exit'); return true;
 }
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('lockscr')&&$('sheet')){e.preventDefault();closeSheet(true);}});
 window.__hwBack = hwBack;
 function onHwBack(){ if (hwBack()) return; try { hw.app.exitApp(); return; } catch(e){} try { history.back(); } catch(e){} }
 try {
@@ -2823,16 +2906,31 @@ function customLists(){
 }
 function customPickHtml(id, kind, current){
   const L=customLists(), arr=L[kind]||[], vals=[...new Set([...(current && !arr.includes(current)?[current]:[]),...arr])];
-  return `<select id="${id}" onchange="customPick('${id}','${kind}',this)">${opts(['',...vals],current)}<option value="__new">+ Add new…</option><option value="__edit">✎ Edit list…</option></select><input id="${id}_new" placeholder="New ${kind==='payments'?'payment mode':'person'}" style="display:none;margin-top:6px">`;
+  return `<select id="${id}" data-previous="${esc(current||'')}" onchange="customPick('${id}','${kind}',this)">${opts(['',...vals],current)}<option value="__new">+ Add new…</option><option value="__edit">✎ Edit list…</option></select><input id="${id}_new" placeholder="New ${kind==='payments'?'payment mode':'person'}" style="display:none;margin-top:6px">`;
 }
-const txSnap = () => ({id:ui.txEditId||0, type:$('f_type').value, date:$('f_date').value, description:$('f_desc').value, amount:$('f_amt').value, category:$('f_cat').value, payment:$('f_pay').value, notes:$('f_notes').value, cft:$('f_cft').value, person:$('f_person').value});
+const txSnap = () => ({id:ui.txEditId||0, type:$('f_type').value, date:$('f_date').value, description:$('f_desc').value, amount:$('f_amt').value, category:$('f_cat').value, payment:$('f_pay').value, paymentNew:$('f_pay_new')?.value||'', notes:$('f_notes').value, cft:$('f_cft').value, person:$('f_person').value, personNew:$('f_person_new')?.value||''});
 function txRestore(f){
-  txForm(f.id); $('f_type').value = f.type; refreshCats(f.category); cfToggle(); $('f_date').value = f.date; $('f_desc').value = f.description; $('f_amt').value = f.amount; $('f_notes').value = f.notes; $('f_cft').value = f.cft;
-  const setSel = (id, v) => { if (v && !String(v).startsWith('__') && [...$(id).options].some(o => o.value === v)) $(id).value = v; };
-  setSel('f_pay', f.payment); setSel('f_person', f.person);
+  txForm(f.id,f.type); $('f_type').value = f.type; refreshCats(f.category); cfToggle(); $('f_date').value = f.date; $('f_desc').value = f.description; $('f_amt').value = f.amount; $('f_notes').value = f.notes; $('f_cft').value = f.cft;
+  const setSel = (id, v, typed) => {
+    const el=$(id), input=$(id+'_new');
+    if(v!=='__edit'&&[...el.options].some(o=>o.value===v))el.value=v;
+    el.dataset.previous=el.value;
+    if(input){input.value=typed||'';input.style.display=el.value==='__new'?'block':'none';}
+  };
+  setSel('f_pay', f.payment, f.paymentNew); setSel('f_person', f.person, f.personNew);
+  updateAmountPreview();
 }
 function customPick(id,kind,el){
-  if(el.value==='__edit'){ ui.customReturn={kind,sourceId:id,id:ui.txEditId||0,form:txSnap()}; return customListForm(kind,id); }
+  // Person uses the same Add/Edit list flow as Category, preserving all draft fields.
+  if(el.value==='__edit'||(kind==='people'&&el.value==='__new')){
+    const adding=el.value==='__new', draft=txSnap(), key=kind==='people'?'person':'payment';
+    draft[key]=el.dataset.previous||'';
+    ui.customReturn={kind,sourceId:id,id:ui.txEditId||0,form:draft};
+    customListForm(kind,id);
+    if(adding)$('custom_new')?.focus();
+    return;
+  }
+  el.dataset.previous=el.value;
   $(id+'_new').style.display=el.value==='__new'?'block':'none';
 }
 function customListForm(kind, sourceId){
@@ -2841,13 +2939,21 @@ function customListForm(kind, sourceId){
   const used = n => kind==='payments' ? S.transactions.filter(x=>x.payment===n).length : S.lending.filter(x=>x.name.toLowerCase()===n.toLowerCase()).length;
   sheet('Edit '+label+' list', `<p class="note" style="margin-top:0">Add, edit or delete choices. Existing entries keep their saved values if a choice is removed.</p>
     ${arr.map((n,i)=>`<div class="rowline" style="padding:6px 0;border-bottom:1px solid var(--card-line);align-items:center"><span>${esc(n)}${used(n)?` <small class="m">· used in ${used(n)}</small>`:''}</span><span style="display:flex;gap:5px">${B('✎ Edit','light',`customListRename('${kind}',${i})`)}${B('✕ Delete','danger',`customListDel('${kind}',${i})`)}</span></div>`).join('')||'<p class="note">The list is empty.</p>'}
-    <label>Add a choice</label><div style="display:flex;gap:6px"><input id="custom_new" placeholder="New ${label}" style="flex:1"><button class="loadbtn" onclick="customListAdd('${kind}')">Add</button></div>`, B('Done','','customListDone()'));
+    <label>Add a choice</label><div style="display:flex;gap:6px"><input id="custom_new" placeholder="New ${label}" style="flex:1"><button class="loadbtn" onclick="customListAdd('${kind}')">Add</button></div>`, B('Done','','customListDone()'),sheetDraftKey('tx',ui.customReturn?.id||ui.txEditId||0));
 }
-function customListAdd(kind){const v=val('custom_new');if(!v)return toast('Enter a choice first');const a=customLists()[kind];if(a.some(x=>x.toLowerCase()===v.toLowerCase()))return toast('Choice already exists');a.push(v);if(!save())return;customListForm(kind,ui.customReturn&&ui.customReturn.sourceId);}
-function customListRename(kind,i){const a=customLists()[kind],old=a[i],v=prompt('Edit choice',old);if(v===null)return;const n=v.trim();if(!n)return toast('Choice cannot be empty');if(a.some((x,j)=>j!==i&&x.toLowerCase()===n.toLowerCase()))return toast('Choice already exists');a[i]=n;if(kind==='people')S.lending.forEach(x=>{if(x.name===old)x.name=n;});else S.transactions.forEach(x=>{if(x.payment===old)x.payment=n;});if(!save())return;customListForm(kind,ui.customReturn&&ui.customReturn.sourceId);}
-function customListDel(kind,i){const a=customLists()[kind],n=a[i];if(!confirm('Remove "'+n+'" from the choices? Existing entries will keep this value.'))return;a.splice(i,1);if(!save())return;customListForm(kind,ui.customReturn&&ui.customReturn.sourceId);}
-function customListDone(){const c=ui.customReturn;ui.customReturn=null;if(!c)return;txRestore(c.form);}
+function customListAdd(kind){
+  const v=val('custom_new');if(!v)return toast('Enter a choice first');
+  if(v.startsWith('__'))return toast('Enter a valid name');
+  const a=customLists()[kind];if(a.some(x=>x.toLowerCase()===v.toLowerCase()))return toast('Choice already exists');
+  a.push(v);if(!save())return;
+  if(kind==='people'&&ui.customReturn?.form){ui.customReturn.form.person=v;ui.customReturn.form.personNew='';}
+  customListForm(kind,ui.customReturn?.sourceId);
+}
+function customListRename(kind,i){const a=customLists()[kind],old=a[i],v=prompt('Edit choice',old);if(v===null)return;const n=v.trim();if(!n)return toast('Choice cannot be empty');if(a.some((x,j)=>j!==i&&x.toLowerCase()===n.toLowerCase()))return toast('Choice already exists');a[i]=n;if(kind==='people')S.lending.forEach(x=>{if(x.name===old)x.name=n;});else S.transactions.forEach(x=>{if(x.payment===old)x.payment=n;});if(!save())return;if(kind==='people'&&ui.customReturn?.form?.person===old)ui.customReturn.form.person=n;customListForm(kind,ui.customReturn&&ui.customReturn.sourceId);}
+function customListDel(kind,i){const a=customLists()[kind],n=a[i];if(!confirm('Remove "'+n+'" from the choices? Existing entries will keep this value.'))return;a.splice(i,1);if(!save())return;if(kind==='people'&&ui.customReturn?.form?.person===n)ui.customReturn.form.person='';customListForm(kind,ui.customReturn&&ui.customReturn.sourceId);}
+function customListDone(){const c=ui.customReturn;ui.customReturn=null;if(!c?.form)return closeSheet();txRestore(c.form);}
 function txForm(id, pre){
+  const draftKey=sheetDraftKey('tx',id||0);if(resumeSheetDraft(draftKey))return;
   ui.txEditId=id||0;
   const t = id ? S.transactions.find(x=>x.id===id) : {type:'Expense',date:today(),description:'',category:'',amount:'',payment:'',notes:''};
   const isCf = !!t.cf, amt = isCf ? cfAmt(t) : t.amount;
@@ -2861,7 +2967,7 @@ function txForm(id, pre){
     <div id="row_cat"><label>Category</label><select id="f_cat" onchange="catPick(this)"></select></div>
     <label>Payment mode</label>${customPickHtml('f_pay','payments',t.payment)}
     <label>Notes</label><input id="f_notes" value="${esc(t.notes)}">`,
-    `${id?B('Delete','danger',`delTx(${id})`):''}${id?B('Copy','light',`copyForm('tx',[${id}])`):''}${B('Cancel','light','closeSheet()')}${B('Save','',`saveTx(${id||0})`)}`);
+    `${id?B('Delete','danger',`delTx(${id})`):''}${id?B('Copy','light',`copyForm('tx',[${id}])`):''}${B('Cancel','light','closeSheet()')}${B('Save','',`saveTx(${id||0})`)}`,draftKey);
   refreshCats(isCf?'':t.category); cfToggle();
   const amountField = $('f_amt'); if (amountField){ amountField.addEventListener('input', updateAmountPreview); updateAmountPreview(); }
 }
@@ -2883,7 +2989,7 @@ function catPick(el){
 const catListKind=()=> (ui.customReturn?.form?.type||$('f_type')?.value)==='Income'?'Income':'Expense';
 function catListForm(){
   const kind=catListKind(), arr=S.categories.filter(c=>catAllows(c,kind)).sort((a,b)=>a.name.localeCompare(b.name));
-  sheet('Edit Category list', `<p class="note" style="margin-top:0">Both makes a category available for Income and Expense. Existing entries keep their category if it is deleted.</p>${arr.map(c=>`<div class="rowline" style="padding:6px 0;border-bottom:1px solid var(--card-line);align-items:center"><span>${esc(c.name)}${c.kind==='Both'?' <small class="m">· Both</small>':''}</span><span style="display:flex;gap:5px"><button type="button" class="loadbtn light" data-name="${esc(c.name)}" onclick="catQuickEdit(this.dataset.name)">✎ Edit</button><button type="button" class="loadbtn danger" data-name="${esc(c.name)}" onclick="catQuickDel(this.dataset.name)">✕ Delete</button></span></div>`).join('')||'<p class="note">The list is empty.</p>'}<label>Add a choice</label><input id="cat_list_new" placeholder="New category"><label>Available for</label><select id="cat_list_kind">${catKindOptions(kind)}</select><button class="loadbtn" style="margin-top:8px" onclick="catQuickAdd()">Add</button>`, B('Done','','catListDone()'));
+  sheet('Edit Category list', `<p class="note" style="margin-top:0">Both makes a category available for Income and Expense. Existing entries keep their category if it is deleted.</p>${arr.map(c=>`<div class="rowline" style="padding:6px 0;border-bottom:1px solid var(--card-line);align-items:center"><span>${esc(c.name)}${c.kind==='Both'?' <small class="m">· Both</small>':''}</span><span style="display:flex;gap:5px"><button type="button" class="loadbtn light" data-name="${esc(c.name)}" onclick="catQuickEdit(this.dataset.name)">✎ Edit</button><button type="button" class="loadbtn danger" data-name="${esc(c.name)}" onclick="catQuickDel(this.dataset.name)">✕ Delete</button></span></div>`).join('')||'<p class="note">The list is empty.</p>'}<label>Add a choice</label><input id="cat_list_new" placeholder="New category"><label>Available for</label><select id="cat_list_kind">${catKindOptions(kind)}</select><button class="loadbtn" style="margin-top:8px" onclick="catQuickAdd()">Add</button>`, B('Done','','catListDone()'),sheetDraftKey('tx',ui.customReturn?.id||ui.txEditId||0));
 }
 function catQuickAdd(){
   const n=val('cat_list_new').trim();if(!n)return toast('Enter a category first');
@@ -2969,14 +3075,15 @@ function saveTx(id){
 function delTx(id){ if (!confirm('Delete this transaction?')) return; S.transactions = S.transactions.filter(t=>t.id!==id); if(!save())return; closeSheet(); render(); toast('Transaction deleted'); }
 
 function catForm(name){
+  const draftKey=sheetDraftKey('category',name||'');if(resumeSheetDraft(draftKey))return;
   const c = name ? S.categories.find(x=>x.name===name) : {name:'',kind:'Expense',budget:0};
   sheet(name?'Edit category':'Add category', `
     <label>Name</label><input id="c_name" value="${esc(c.name)}" ${name?'disabled':''}>
     <label>Available for</label><select id="c_kind" onchange="$('c_rep').style.display = this.value === 'Income' ? 'none' : ''">${catKindOptions(c.kind)}</select>
-    <div id="c_rep" style="${catAllows(c,'Expense') ? '' : 'display:none'}"><label>Monthly budget (expense only)</label><input id="c_bud" type="text" inputmode="decimal" value="${c.budget||''}"><label style="display:flex;gap:8px;align-items:center;margin-top:12px;text-transform:none;letter-spacing:0;font-size:13px"><input id="c_mon" type="checkbox" onchange="$('c_day_wrap').hidden=!this.checked" style="width:auto;min-height:0" ${c.monthly ? 'checked' : ''}> Repeat every month</label>
+    <div id="c_rep" style="${catAllows(c,'Expense') ? '' : 'display:none'}"><label>Monthly budget (expense only)</label><input id="c_bud" type="text" inputmode="decimal" placeholder="0" value="${c.budget||''}"><label style="display:flex;gap:8px;align-items:center;margin-top:12px;text-transform:none;letter-spacing:0;font-size:13px"><input id="c_mon" type="checkbox" onchange="$('c_day_wrap').hidden=!this.checked" style="width:auto;min-height:0" ${c.monthly ? 'checked' : ''}> Repeat every month</label>
       <div id="c_day_wrap" ${c.monthly ? '' : 'hidden'}><label for="c_day">Repeat on day of month</label><select id="c_day">${Array.from({length:31},(_,i)=>`<option value="${i+1}" ${i+1===(c.monthlyDay||1)?'selected':''}>${i+1}</option>`).join('')}</select><p class="note">If the month is shorter, its last day is used.</p></div>
       <p class="note" style="margin:4px 0 0">Each month an entry for this category, at the budget amount above, is added to the Inbox. Approve it there and it moves to Transactions. Needs a budget above 0.</p></div>`,
-    `${name?`<button class="loadbtn danger" data-name="${esc(name)}" onclick="delCat(this.dataset.name)">Delete</button>`:''}${B('Cancel','light','closeSheet()')}<button class="loadbtn" data-name="${esc(name||'')}" onclick="saveCat(this.dataset.name)">Save</button>`);
+    `${name?`<button class="loadbtn danger" data-name="${esc(name)}" onclick="delCat(this.dataset.name)">Delete</button>`:''}${B('Cancel','light','closeSheet()')}<button class="loadbtn" data-name="${esc(name||'')}" onclick="saveCat(this.dataset.name)">Save</button>`,draftKey);
 }
 function saveCat(old){
   const name = old || val('c_name'); if (!name) return toast('Enter a name');
@@ -3056,7 +3163,7 @@ function commitProtectedImport(next,prepare){
   if(!checkpoint)return false;
   try{
     S=next;if(prepare)prepare();
-    if(save())return true;
+    if(save()){clearSheetDrafts();return true;}
   }catch(e){console.error(e);toast('Import cancelled: data could not be applied. Previous ledger retained.');}
   S=previous;rollbackImportBackup(checkpoint);return false;
 }
@@ -3112,7 +3219,7 @@ function resetAsk(){
 }
 function resetGo(){
   if (val('r_conf').toUpperCase() !== 'DELETE') return toast('Type DELETE to confirm');
-  S=seedState();if(!save())return;purgeLedgerBackups();if(NI())pauseNativeCapture().then(ok=>{if(!ok)toast('Turn off notification access in Android Settings; queue could not be cleared.');});ui.salFy=null;closeSheet();render();toast('All data cleared');
+  S=seedState();if(!save())return;clearSheetDrafts();purgeLedgerBackups();if(NI())pauseNativeCapture().then(ok=>{if(!ok)toast('Turn off notification access in Android Settings; queue could not be cleared.');});ui.salFy=null;closeSheet();render();toast('All data cleared');
 }
 
 
@@ -3894,13 +4001,14 @@ async function driveImportFile(id, name){
   catch(e){ console.error(e); toast('Download from Drive failed: ' + (e.detail || e.message)); }
 }
 function driveSetup(){
+  const draftKey=sheetDraftKey('driveSetup');if(resumeSheetDraft(draftKey))return;
   const c = driveCfg();
   sheet('Google Drive setup', `<p class="note" style="margin-top:0">Only needed for one-click upload from a web browser. The Android app and phone browsers can use the share sheet instead, and you can always upload by hand.</p>
     <label>OAuth Client ID (Web application)</label><input id="gd_id" type="text" placeholder="1234567890-abc.apps.googleusercontent.com" value="${esc(c.clientId || '')}">
     <label>Drive folder (created if missing, blank = My Drive)</label><input id="gd_folder" type="text" value="${esc(c.folder === undefined ? 'Finance Ledger' : c.folder)}">
     <label>Each export</label><select id="gd_mode"><option value="overwrite" ${c.mode !== 'new' ? 'selected' : ''}>Updates one file (Finance_Ledger.xlsx)</option><option value="new" ${c.mode === 'new' ? 'selected' : ''}>Creates a new dated file</option></select>
     <p class="note">Getting a Client ID: Google Cloud Console → new project → enable <b>Google Drive API</b> → OAuth consent screen → Credentials → <b>Create OAuth client ID → Web application</b> → add <b>${esc(location.origin || 'this page address')}</b> under Authorised JavaScript origins. It works only from a hosted https address, not from a file opened on the device. The app can only see files it created itself.</p>`,
-    B('Cancel','light','closeSheet()') + B('Save','','saveDriveSetup()'));
+    B('Cancel','light','closeSheet()') + B('Save','','saveDriveSetup()'),draftKey);
 }
 function saveDriveSetup(){ driveSet({clientId: $('gd_id').value.trim(), folder: $('gd_folder').value.trim(), mode: $('gd_mode').value, folderId:'', folderName:'', fileId:''}); closeSheet(); render(); toast('Drive settings saved'); }
 function driveStatus(){
@@ -3999,7 +4107,7 @@ async function syncApply(remote, tok){
   const j = await (await gapi(`https://www.googleapis.com/drive/v3/files/${remote.id}?alt=media`, {}, tok)).json();
   const c = sanitize(j && j.data); if (!c.data) throw new Error('The file in Drive is not a ledger backup');
   syncApplying = true;
-  try { S=migrate(c.data); if(!save())throw Error('Local storage save failed; Drive copy was not applied'); ui.salFy=null;ui.sel={}; } finally { syncApplying=false; }
+  try { S=migrate(c.data); if(!save())throw Error('Local storage save failed; Drive copy was not applied'); clearSheetDrafts();ui.salFy=null;ui.sel={}; } finally { syncApplying=false; }
   syncSet({base: remote.rev, dirty: false, linked: 1, last: new Date().toISOString(), verifiedAt:new Date().toISOString(), err: ''});
   render(); return 'down';
 }
@@ -4786,6 +4894,7 @@ function dstForm(ids){
   let typ = 'Given', cur = '';
   if (one){ cfDefaults(p); typ = p.cfType || typ; cur = p.cfName || ''; }
   const cats = catNames(p.type === 'Income' ? 'Income' : 'Expense').filter(c => c !== CF_CAT), pc = p.category && p.category !== CF_CAT ? p.category : '';
+  const draftKey=sheetDraftIds('approve',items.map(x=>x.id));if(resumeSheetDraft(draftKey))return;
   ui.dstIds = ids; ui.dstCf = allCf;
   sheet(one ? 'Approve: move to Transactions' : 'Approve ' + items.length + ' items: move to Transactions', allCf ? `
     <p class="note" style="margin-top:0">This becomes a <b>Cashflow</b> line in Transactions (money given to, or received from, a person).</p>
@@ -4794,7 +4903,7 @@ function dstForm(ids){
     ${one ? '' : '<p class="note">Leave Person as it is to use each item\'s own merchant / notes as the name.</p>'}` : (one
       ? `<label>Category</label><select id="dst_cat">${opts(['', ...(pc && !cats.includes(pc) ? [pc] : []), ...cats], pc)}</select>`
       : '<p class="note">Each item keeps the category chosen on its card. Items without a category stay in the Inbox.</p>'),
-    B('Cancel', 'light', 'closeSheet()') + B('Approve ✓', '', 'saveApprove()'));
+    B('Cancel', 'light', 'closeSheet()') + B('Approve ✓', '', 'saveApprove()'),draftKey);
 }
 function saveApprove(){
   const ids = ui.dstIds || [], items = S.pending.filter(p => ids.includes(p.id));
@@ -4879,6 +4988,7 @@ function gForm(){
   const cat = most(s.map(p => p.category)), names = [...new Set(s.map(p => p.merchant).filter(Boolean))];
   const date = s.map(p => p.date).sort().pop(), pay = most(s.map(p => p.payment));
   const notes = s.map(p => `${p.merchant || 'Payment'} ${money(p.amount)} (${p.date.slice(8)}/${p.date.slice(5,7)})`).join(' + ').slice(0, 500);
+  const draftKey=sheetDraftIds('group',s.map(p=>p.id));if(resumeSheetDraft(draftKey))return;
   ui.gIds = s.map(p => p.id);
   sheet('Group ' + s.length + ' payments', `
     <p class="note" style="margin:0;color:var(--ink-text);font-size:13px">They become <b>one entry</b> of <b>${money(sum)}</b>. It stays in the Inbox until you approve it, and you can ungroup it any time before that.</p>
@@ -4887,7 +4997,7 @@ function gForm(){
     <label>Date</label><input id="g_date" type="date" value="${esc(date)}">
     <label>Payment</label><select id="g_pay">${opts(PAY, pay)}</select>
     <label>Notes (lists what is inside)</label><input id="g_notes" value="${esc(notes)}">`,
-    B('Cancel','light','closeSheet()') + B('Group into one','','gDo()'));
+    B('Cancel','light','closeSheet()') + B('Group into one','','gDo()'),draftKey);
 }
 function gDo(){
   const ids = ui.gIds || [], items = S.pending.filter(p => ids.includes(p.id));
@@ -6634,6 +6744,10 @@ body #view:has(> .fl-overview-grid) .fl-category-grid{grid-template-columns:minm
 
 <style id="fintech-salary-edit-table">
 .sheet:has(.sal-edit-table){max-width:740px!important}
+/* Wider salary editor on desktop; keep mobile and other dialogs unchanged. */
+@media(min-width:800px) and (hover:hover) and (pointer:fine){
+  .sheet:has(.sal-edit-table){max-width:min(1120px,calc(100% - 32px))!important}
+}
 .sheet .sal-edit-wrap{margin:8px 0 6px;overflow:visible;min-width:0}
 .sheet .sal-edit-table{width:100%;table-layout:fixed;border-collapse:separate;border-spacing:0 3px}
 .sheet .sal-table-scroll{overflow-x:auto;overscroll-behavior-x:contain}
