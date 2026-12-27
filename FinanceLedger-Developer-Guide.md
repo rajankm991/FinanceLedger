@@ -1,8 +1,8 @@
 # FinanceLedger — Developer Maintenance Guide
 
-**Baseline:** FinanceLedger-GitHub-Ready-Release-Audited.zip  
-**Build:** local-1efb3236d3b5  
-**Date:** 26 December 2026  
+**Baseline:** FinanceLedger-GitHub-Ready-Sync-Audited.zip  
+**Build:** local-685e13283261  
+**Date:** 27 December 2026  
 **Application ID:** `com.rkm.financeledger.app`
 
 This guide is for anyone maintaining or extending FinanceLedger. It explains what each source file does, why it exists, where to make changes, which related code must be updated, and how to test the result. Place this guide alongside the repository's README if desired; it is documentation, not a runtime dependency.
@@ -52,7 +52,7 @@ The paths below are relative to the extracted `FinanceLedger-main/` repository r
 | 16 | `scripts/prepare-android.js` | Local Android build orchestration: stamp, verify, create Android project when needed, apply icons/plugins, check debug key and sync Capacitor. |
 | 17 | `scripts/run-gradle.js` | Runs permitted Gradle build task; supports Windows/POSIX and propagates build errors/signals. |
 | 18 | `scripts/set-version.js` | Sets Android version information during CI builds. Change only for versioning requirements. |
-| 19 | `scripts/stamp-build.js` | Stamps HTML build meta and service-worker CACHE to the same build ID; falls back to content hash outside Git. |
+| 19 | `scripts/stamp-build.js` | Stamps HTML build meta and service-worker CACHE to the same build ID; uses a content hash for local builds, including uncommitted edits. |
 | 20 | `scripts/verify-project.js` | Validates JS/HTML, icons, manifest, cache parity, native structure and public-source credential hygiene. Extend when adding required files/invariants. |
 | 21 | `scripts/inject-google.js` | Injects configured OAuth identifiers/Android device credential in controlled build copy. Never commit injected private credentials. |
 | 22 | `resources/android/java/MainActivity.java` | Capacitor activity and native plugin registration. Change when adding/removing native bridges. |
@@ -85,14 +85,14 @@ Use the function/constant or style ID as the search anchor in your editor. Line 
 | 1204–1398 | Transactions, filters, Cashflow, row selection and copying |
 | 1399–1739 | Daily Card Exp, SMS parsing, edit/convert to transaction |
 | 1740–1940 | PIN, biometric, session/write authorization |
-| 1941–2431 | Salary and revisions, formulas, monthly/annual editable table and row controls |
-| 2432–2712 | Budget, sign-in, welcome/profile/optional tabs, Settings, guide, About |
-| 2713–3054 | Common sheets, Back, dropdowns, transaction form, saving, JSON and protected import |
-| 3055–3729 | Excel OOXML writer, reports, editable data sheets, export/template |
-| 3730–4060 | Google Drive workbook access, OAuth, ledger sync, conflict/reconnect and status |
-| 4061–4569 | Excel reader, validation, migration/application, extra sheet preservation, restore |
-| 4570–5199 | Inbox, repeat expenses, approve/reject, bank statements, native notification bridge/startup |
-| 5200–end | Later responsive/style layers, wrapper scripts, keyboard dropdowns, final FinTech CSS |
+| 1945–2472 | Salary and revisions, formulas, monthly/annual editable table and row controls |
+| 2473–2754 | Budget, sign-in, welcome/profile/optional tabs, Settings, guide, About |
+| 2755–3118 | Common sheets, Back, dropdowns, transaction form, saving, JSON and protected import |
+| 3119–3800 | Excel OOXML writer, reports, editable data sheets, export/template |
+| 3801–4144 | Google Drive workbook access, OAuth, ledger sync, conflict/reconnect and status |
+| 4145–4633 | Excel reader, validation, migration/application, extra sheet preservation, restore |
+| 4634–5259 | Inbox, repeat expenses, approve/reject, bank statements, native notification bridge/startup |
+| 5260–end | Later responsive/style layers, wrapper scripts, keyboard dropdowns, final FinTech CSS |
 
 ## 4. UI and feature change map
 
@@ -108,6 +108,7 @@ Use the function/constant or style ID as the search anchor in your editor. Line 
 | Shared headers / popup sheets | `topbar`, `sheet`, `closeSheet`, `dropSheet`, `form-ux-v1`, `hwBack` | Affects many pages, forms and Android/browser back. Check input focus and bottom actions. |
 | Icons | `assets/images/logo.png`, `generate-assets.py`, `APP_ICON`, `flCategoryIcon`, `apply-icons.js` | Regenerate consistent web, in-app, Excel and Android branding. Category glyphs are only visual. |
 | Tab defaults | `TAB_KEYS`, `tabsAsk`, `tabsPickAll`, `tabsDone`, `setTabOn`, `setTabsAll` | First-run confirmation starts all selected; Save enables selected, Skip leaves optional tabs off. Hidden tabs must keep their data. |
+| Profile banner | `acct-out` / `logoutAsk` / `logoutDo` | Logout belongs at the right of the profile banner on desktop and stays reachable on mobile. Preserve logout confirmation, JSON-backup warning and local-data clearing. |
 | User-facing help | `vGuide`, `vAbout`, `welcomeContent`, `welcomeFinish`, `vSettings` and README | Update help when interaction, limits, permissions or build steps change. Remove duplicate copy but keep data-loss warnings. |
 
 Desktop styling is intended for min-width 760 px with a fine hover pointer; touch/mobile navigation must remain usable even on tablets. Initial auto sidebar expands at 1100 px. Preserve reduced-motion support. Do not change device-local settings by mutating the imported ledger.
@@ -140,6 +141,8 @@ Desktop styling is intended for min-width 760 px with a fine hover pointer; touc
 | Cashflow status text | `cfNetSide`, `cfPeopleHtml`, `drawCf`, `xCf` | Match app and Excel status/formatting. Net zero can mean offsetting balances, not that every person is settled. |
 
 ### Inbox, expenses, budget and repetitions
+
+**Shared categories:** the availability field accepts Expense, Income or Both. Both is a category availability setting, not a combined transaction filter. Use `catAllows`, `catNames`, `catForm`, `saveCat`, `catQuickAdd`, `refreshCats`, `vBudget`, `recurSweep`, sanitizer, `xSet` and `xParse` together. An expense/income shared category keeps one record, one expense budget and expense-only recurrence. Do not duplicate it into two category records. Excel Settings accepts all three values and the estimated Spent and Remaining formulas count expenses only. The Budget + Add action is the fourth child of `budget-summary-row`, directly after Remaining; narrow layouts use a responsive arrangement.
 
 | Change requested | Edit / search | Dependency |
 |---|---|---|
@@ -209,6 +212,8 @@ Reference annexure acceptance example (approved calculation fixture): monthly Ad
 - Treatments/defaults: `SAL_KIND_DEFAULTS`, `SAL_TREATMENTS`, `salCleanTreatments`, `salKind`, `salTreatmentChange`.
 - Editable controls/read-only rules: `salTableFields`, `salTableRead`, `salTableChange`, `salExtraRowHtml`, `salReadExtraRows`, `salFactor`.
 - Add/delete/move/restore: `salAddExtraRow`, `salRemoveExtraRow`, `salRemoveFixedRow`, `salRestoreFixedRows`, `salMoveRow`, `salLayoutRows`.
+- **Clear amounts / All rows:** `salResetClick` debounces the first click for 450 ms. One click zeroes draft amounts; two quick clicks open confirmation to remove all editable rows. `salClearDraft` preserves calculated totals, and changes reach persistent storage only after Save. Restore standard rows brings back deleted standard components. Test both `su` (revision) and `sm` (monthly) editors, cancel and confirm.
+- Compact sizing: desktop salary edit sheet is at most 740 CSS px, table minimum 650 px, salary inputs and controls at least 34 px; mobile scrolls the salary table horizontally and keeps 44 px control heights, with 16 px input/select font on WebKit touch devices. Avoid reducing mobile touch heights or removing the swipe hint.
 - Annual summary or revisions: `salFY`, `vSalary`, `salRevForm`, `saveSalaryUpdate`, `salReapply`, `saveSalMonth`, `delSalRev`.
 - Styling: `fintech-salary-edit-table`, `fintech-custom-salary-rows`, `fintech-standard-salary-row-controls`.
 - Schema changes require **all** of: `SAL_BLANK`, sanitizer and migrations (`salMigrateAnnexure`, `salCleanExtras`, `salCleanRowOrder`, `salRemovedKeys`), row controls, formula helpers, `xSal`, `xSet`, `xSalaryExtras`, `xParse`, `xApply`, JSON/Drive roundtrip and help.
@@ -299,7 +304,7 @@ node scripts/stamp-build.js www
 npm run verify:source
 ```
 
-`stamp-build.js` makes HTML `<meta name="build">` and service worker `CACHE` match. GitHub workflows do this automatically; running it locally helps detect cache parity errors. If adding a new required static asset, update `www/sw.js` FILES and the Pages packaging workflow where required. Never cache per-user data or OAuth callbacks.
+`stamp-build.js` makes HTML `<meta name="build">` and service worker `CACHE` match. All three GitHub workflows stamp before public-source validation and again after OAuth injection, then verify packaged assets. They use the same commit-derived ID for web and Android. Local stamping uses a content hash so edits trigger cache changes even before committing. If adding a new required static asset, update `www/sw.js` FILES and the Pages packaging workflow where required. Never cache per-user data or OAuth callbacks.
 
 ```bash
 # Debug Full APK locally
@@ -332,8 +337,8 @@ Run `npm run verify:source` for every source change. It checks integrity, syntax
 | Dashboard, graphs and filters | Year/month, all-years, month/year tables, category lists, tile drilling, cumulative through-date, Given/Received; old filters cleared; compare results with actual transaction rows. |
 | New transaction / calculator | Add/edit/delete, decimals/expression, invalid input/divide-by-zero, date validity, required person or category, payment lists, grouping, bulk copy; check actual balance. |
 | Cashflow | Given 10,000 received 5,000 → net +5,000; ₹0.25/−₹0.25 direction; offsetting persons → aggregate zero but individual obligations; special person/category names; Excel consistency. |
-| Salary | Reference annexure calculations above; edit/delete/reorder standard/custom rows; CTC-only readonly monthly; change treatment; add custom Deduct; legacy, revisions, automatic posting, future month and duplicates. |
-| Excel | Export template + data; reopen workbook in actual Excel; edit amount/date/description/treatment/annualized; add/delete rows; import; compare app and formula totals; invalid numeric cells, renamed/missing headers, duplicate rows, legacy and absent/empty sheets, unknown extra sheets. |
+| Salary | Reference annexure calculations above; edit/delete/reorder standard/custom rows; CTC-only readonly monthly; change treatment; add custom Deduct; single/double reset and cancel; verify draft-only change and restore; legacy, revisions, automatic posting, future month and duplicates. |
+| Excel | Export template + data; reopen workbook in actual Excel; edit amount/date/description/treatment/annualized; add/delete rows; edit shared category type and budget; import; compare app and formula totals; invalid numeric cells, renamed/missing headers, duplicate rows, legacy and absent/empty sheets, unknown extra sheets. |
 | JSON / import recovery | External backup, successful import, cancelled/invalid import, restore checkpoint, storage quota/failure. Verify ledger and prior recovery unchanged when import fails. |
 | Inbox / Daily Cards / repeats | Parse realistic anonymized inputs, review/approve/reject/group, convert card once, repeated dates on month-end, avoid duplicate posting on reload. |
 | Security / Google sync | PIN wrong/right, biometric fallback, write authorization expiry/cancel, sign-out/clear, Guest vs Google, both-device conflicts, offline changes, manual/automatic/smart reconnect, receipt, network failure. Use an authorized test account. |
@@ -369,3 +374,20 @@ Run `npm run verify:source` for every source change. It checks integrity, syntax
 ---
 
 **Maintenance note:** This guide documents the actual audited baseline. Search anchors remain more reliable than line numbers as the app evolves. The guide does not modify the application or assert that live Microsoft Excel, Google Drive or physical Android device testing was completed for this documentation task.
+
+## 12. Synchronization audit — 27 December 2026
+
+The release keeps the 34-file runtime/source package. This maintenance guide is delivered separately; it is not required to build or deploy the app.
+
+| Check | Result |
+|---|---|
+| Functional regression suite (VM with isolated test data) | 208 passed / 0 failed |
+| Service worker lifecycle, offline fallback, bypass and quota checks | 6 passed / 0 failed |
+| Build stamp repair, local uncommitted changes, cross-target CI build ID, source credential checks | 4 passed / 0 failed |
+| GitHub Actions workflow ordering and YAML syntax | All 3 passed |
+| Excel real .xlsx fixture edits, invalid input/header protection, recovery backup and historical compatibility | Passed within regression suite |
+| Additional branded Excel export and reopen | Passed |
+| Static project verification and AST identifier reference scan | Passed; no additional clearly unused declarations identified |
+| Real browser rendering, actual Android APK install/upgrade, native biometric/notification use and live Google Drive authentication | Not verified in this execution; local browser executable unavailable, no device or live test account. |
+
+**Source changes relative to the compact-salary-reset ZIP:** README, `scripts/stamp-build.js`, and the three GitHub workflows. Application HTML, salary formulas, Excel code, service worker runtime, native resources, branding and app identity remain byte-identical. Build/cache IDs already match. Workflows now automatically repair a stale stamp before the public-source check and retain the post-injection validation.
