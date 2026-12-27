@@ -33,9 +33,11 @@ In your repository, open **Settings → Secrets and variables → Actions**.
 | Android test | Build Android APK (for your own phone) | `FinanceLedger.apk` (Lite) and `FinanceLedger-Full.apk` (notification capture). |
 | Production Play | Release to Google Play | Signed AAB; manual dispatch or version tag, with production secrets configured. |
 
-Push to your existing main/master branch or run the relevant workflow manually. Workflows regenerate branding, stamp build/cache IDs and validate the project. Run a fresh build after changes. Export JSON and confirm package/signing compatibility before uninstalling.
+Push to your existing main/master branch or run the relevant workflow manually. All three workflows regenerate branding, synchronize the HTML/service-worker build IDs before public-source validation, then stamp and validate packaged assets again after OAuth configuration. This means an updated HTML can trigger a build without manually editing the cache name. Run a fresh build after changes. Export JSON and confirm package/signing compatibility before uninstalling.
 
 ### Local development
+
+Stamp after changing web files; the local content hash detects uncommitted edits as well. If deploying files manually, upload the stamped HTML and service worker together.
 
 Requirements: Node 22+, Java 21 and Android SDK for Android; Python 3 with Pillow for generated branding.
 
@@ -43,6 +45,7 @@ Requirements: Node 22+, Java 21 and Android SDK for Android; Python 3 with Pillo
 npm install
 python3 -m pip install Pillow
 npm run assets
+node scripts/stamp-build.js www
 npm run verify:source
 npm run apk
 npm run aab
@@ -56,15 +59,17 @@ Preview: `python3 -m http.server 8080 --directory www` from the root. Use a supp
 
 See **Settings → How to use this app** for the full guide.
 
+- **Unfinished forms:** Clicking outside an editable popup, pressing Back or Escape keeps its draft in memory. Reopen the same form (same record where applicable) to recover input values, calculator expressions, dynamic salary rows and selected options. Cancel/Skip or a successful Save/Delete discards the corresponding draft. Drafts do not enter the saved ledger, Excel, JSON or Drive. Logout, restart/reload, or successful ledger replacement clears drafts to avoid mixing accounts or stale record IDs. Password/PIN, file pickers and destructive confirmations are excluded.
+
 - **Dashboard:** choose year/month; tap tiles, table dates/amounts or category rows to filter Transactions. Balance and ratio tiles show all types. Overall Balance and Running net include earlier entries through the period end; Given/Received are separate filters. Tables use transparent data rows, bold current-period markers and green hover.
 - **Navigation:** desktop sidebar expands on hover; click the logo to pin/collapse. Mobile uses bottom tabs. Use + Add transaction or the draggable floating +. Choose your tabs starts with all optional tabs checked; Save & continue enables them. Skip leaves them off. Settings controls tabs, profile, display size and appearance.
-- **Transactions:** choose All, Cashflow, Expense, Income or Investment. Search, sort, group by date, copy, edit or delete. Cashflow uses Person and Given/Received. Net zero may include offsetting balances; check individual people. Full Android supports optional notification capture; Lite and web do not.
-- **Salary:** edit descriptions, amounts and Add/Deduct/CTC-only treatment, reorder or delete rows, or add custom rows. CTC-only Monthly and gray subtotals are calculated. In-hand = cash earnings − deductions; annual gross compensation includes company PF, annual total compensation adds annual incentive, and CTC adds other benefits. One-off bonuses are not multiplied by 12.
+- **Transactions:** choose All, Cashflow, Expense, Income or Investment. Search, sort, group by date, copy, edit or delete. Focusing a zero amount selects it for immediate replacement; other fields and calculator expressions stay untouched. Set category availability to Expense, Income or Both in Budget & Categories; shared categories keep expense budgeting. The + Add category button sits beside the Remaining budget. Cashflow uses Person and Given/Received. Its + Add transaction button opens the shared transaction form with Cashflow selected. Person → Add new opens the person list; Add then Done restores the draft and selects the new person. Net zero may include offsetting balances; check individual people. Full Android supports optional notification capture; Lite and web do not.
+- **Salary:** edit descriptions, amounts and Add/Deduct/CTC-only treatment, reorder or delete rows, or add custom rows. Editable salary zeros are blank with a zero placeholder; entering an amount needs no deletion. Blank inputs count as zero. Click Clear amounts / All rows once to clear amounts; twice quickly to remove editable rows with confirmation (draft only until Save). CTC-only Monthly and gray subtotals are calculated; use Annualized to edit CTC-only amounts. Desktop salary editors use a wider window with compact fields and treatment controls; on phones swipe the salary table to access row controls. In-hand = cash earnings − deductions; annual gross compensation includes company PF, annual total compensation adds annual incentive, and CTC adds other benefits. One-off bonuses are not multiplied by 12.
 - **Backup:** JSON restores the full ledger including Inbox, not device PIN, theme or sign-in. Excel provides editable reports. Review validation, duplicates and balance preview; imports require a verified local recovery backup. Export external JSON before logout, clearing data or upgrading.
 
 ### Excel and compatibility
 
-Keep headers and real Excel dates; add rows below existing entries. Edit numeric Amount (stale calculator expressions clear). Salary/Settings treatment and descriptions are editable; Company PF and Other Deduction are independent. For FL Custom Salary Rows, match the parent Month/Revision and edit Annualized; Monthly is calculated. Keep row-order and removed-component metadata; older files retain matching saved metadata. Formula totals are ignored on import.
+Settings category Type accepts Expense, Income or Both. Keep headers and real Excel dates; add rows below existing entries. Edit numeric Amount (stale calculator expressions clear). Salary/Settings treatment and descriptions are editable; Company PF and Other Deduction are independent. For FL Custom Salary Rows, match the parent Month/Revision and edit Annualized; Monthly is calculated. Keep row-order and removed-component metadata; older files retain matching saved metadata. Formula totals are ignored on import.
 
 Legacy salary components remain compatible, including Medical allowance, Advance statutory and Internet allowance. Matching legacy company PF or Other Deduction rows migrate to their dedicated fields without double counting. Professional tax and one-off bonus remain optional.
 
