@@ -1,7 +1,7 @@
 # FinanceLedger — Developer Maintenance Guide
 
-**Baseline:** FinanceLedger-GitHub-Ready-Sync-Audited.zip  
-**Build:** local-685e13283261  
+**Baseline:** FinanceLedger-GitHub-Ready-Session-Draft-Recovery.zip  
+**Build:** local-ee573ab214c5  
 **Date:** 27 December 2026  
 **Application ID:** `com.rkm.financeledger.app`
 
@@ -98,6 +98,8 @@ Use the function/constant or style ID as the search anchor in your editor. Line 
 
 ### Main layout, typography and navigational controls
 
+**Session-only form drafts:** `sheetDrafts` is an in-memory Map of parked, detached sheet nodes and form-specific context. Pass a stable `sheetDraftKey(kind,id)` or `sheetDraftIds(kind,ids)` to `sheet`; call `resumeSheetDraft(key)` before initializing the form, to avoid replacing user-entered values or resetting salary arrays. Transaction and card list sub-windows reuse their parent identity. `sheetDraftContext` / `sheetDraftRestoreContext` preserve the UI context and salary standard/custom row maps. Backdrop click, Escape and Back call the preserve path; explicit Cancel/Skip and successful Save/Delete call the default discard path. `dropSheet` parks the current editable window if a different sheet replaces it. `clearSheetDrafts` clears drafts after successful logout, reset, import or Drive data replacement to avoid stale record IDs or cross-account recovery. Do not persist detached nodes, secrets, file input values, PINs or destructive confirmations. Drafts survive navigation and accidental closure within the running login session, not reload or process restart.
+
 | Change requested | Edit / search this code | Effect and dependency |
 |---|---|---|
 | Colors, themes, typography | `fintech-audited-color-only`, `metro-ledger-theme`, `flSetTheme`, root CSS variables, `data-fl-palette` | Sets theme surfaces and semantic colors. Test Light/Dark/System, readable financial amounts, native system bars. Keep embedded Inter/license. |
@@ -129,6 +131,10 @@ Desktop styling is intended for min-width 760 px with a fine hover pointer; touc
 **Drilldown contract:** Period Income/Expense/Investment/Cashflow tiles filter that type and period. Balance/ratio tiles open relevant entries of all types. Overall Balance/Running net totals use cumulative through-date, not just that month/year. Given/Received filter direction separately. All-years overall uses all recorded entries (the UI start date comes from the earliest recorded transaction, not a hardcoded label).
 
 ### Transactions and Cashflow
+
+**Cashflow entry and person management:** `vLending` has the same + Add transaction action as the ledger, calling `txForm(0,'Cashflow')`; the floating + continues using `onFab`. Person → Add new and Edit list both use `customPick` / `customListForm` rather than a separate transaction form. `txSnap` and `txRestore` preserve date, type, Given/Received, person, amount expression, notes, selected payment mode and any typed new payment mode. `data-previous` preserves the prior selection when opening the list. `customListAdd` validates and saves an added person, selects them in the restored draft, and Done refreshes the amount preview. No transaction is posted until Save. Rename/delete update a selected draft person; existing protection via WRITE_ACTIONS and `save` rollback is retained. Cashflow remains a single transaction with existing sign conventions and Excel columns.
+
+**Zero amount entry:** `selectZeroAmount` uses document-level focus and click delegation for editable decimal inputs and transaction calculator `f_amt`. A plain numeric zero is selected for replacement; nonzero values, calculator expressions, descriptions, read-only and disabled inputs remain untouched. Required amount fields keep their actual zero until the user types or pastes a replacement, preventing focus from triggering validation or autosave. This also covers dynamically rendered Inbox, card, budget and income-target controls. Keep amount inputmode and calculator support intact.
 
 | Change requested | Edit / search | Dependency |
 |---|---|---|
@@ -212,7 +218,8 @@ Reference annexure acceptance example (approved calculation fixture): monthly Ad
 - Treatments/defaults: `SAL_KIND_DEFAULTS`, `SAL_TREATMENTS`, `salCleanTreatments`, `salKind`, `salTreatmentChange`.
 - Editable controls/read-only rules: `salTableFields`, `salTableRead`, `salTableChange`, `salExtraRowHtml`, `salReadExtraRows`, `salFactor`.
 - Add/delete/move/restore: `salAddExtraRow`, `salRemoveExtraRow`, `salRemoveFixedRow`, `salRestoreFixedRows`, `salMoveRow`, `salLayoutRows`.
-- **Clear amounts / All rows:** `salResetClick` debounces the first click for 450 ms. One click zeroes draft amounts; two quick clicks open confirmation to remove all editable rows. `salClearDraft` preserves calculated totals, and changes reach persistent storage only after Save. Restore standard rows brings back deleted standard components. Test both `su` (revision) and `sm` (monthly) editors, cancel and confirm.
+- Display-only zero handling: `salEditableAmount` renders zero in editable salary fields as an empty value with the placeholder 0, including standard/custom Monthly and Annualized fields. `salInputAmount` interprets blank salary values as numeric zero; read-only CTC-only Monthly values retain their calculated 0. `salTableChange` applies the same rule when syncing paired inputs, and `salClearDraft` blanks editable amounts without changing treatment or descriptions. Keep required transaction/card/pending amount validation unchanged.
+- **Clear amounts / All rows:** `salResetClick` debounces the first click for 450 ms. One click blanks editable draft amounts (numeric zero); two quick clicks open confirmation to remove all editable rows. `salClearDraft` preserves calculated totals, and changes reach persistent storage only after Save. Restore standard rows brings back deleted standard components. Test both `su` (revision) and `sm` (monthly) editors, cancel and confirm.
 - Compact sizing: desktop salary edit sheet is at most 740 CSS px, table minimum 650 px, salary inputs and controls at least 34 px; mobile scrolls the salary table horizontally and keeps 44 px control heights, with 16 px input/select font on WebKit touch devices. Avoid reducing mobile touch heights or removing the swipe hint.
 - Annual summary or revisions: `salFY`, `vSalary`, `salRevForm`, `saveSalaryUpdate`, `salReapply`, `saveSalMonth`, `delSalRev`.
 - Styling: `fintech-salary-edit-table`, `fintech-custom-salary-rows`, `fintech-standard-salary-row-controls`.
@@ -375,9 +382,9 @@ Run `npm run verify:source` for every source change. It checks integrity, syntax
 
 **Maintenance note:** This guide documents the actual audited baseline. Search anchors remain more reliable than line numbers as the app evolves. The guide does not modify the application or assert that live Microsoft Excel, Google Drive or physical Android device testing was completed for this documentation task.
 
-## 12. Synchronization audit — 27 December 2026
+## 12. Previous synchronization audit — 27 December 2026
 
-The release keeps the 34-file runtime/source package. This maintenance guide is delivered separately; it is not required to build or deploy the app.
+The previous synchronization release kept the 34-file runtime/source package. This maintenance guide is delivered separately; it is not required to build or deploy the app.
 
 | Check | Result |
 |---|---|
@@ -390,4 +397,26 @@ The release keeps the 34-file runtime/source package. This maintenance guide is 
 | Static project verification and AST identifier reference scan | Passed; no additional clearly unused declarations identified |
 | Real browser rendering, actual Android APK install/upgrade, native biometric/notification use and live Google Drive authentication | Not verified in this execution; local browser executable unavailable, no device or live test account. |
 
-**Source changes relative to the compact-salary-reset ZIP:** README, `scripts/stamp-build.js`, and the three GitHub workflows. Application HTML, salary formulas, Excel code, service worker runtime, native resources, branding and app identity remain byte-identical. Build/cache IDs already match. Workflows now automatically repair a stale stamp before the public-source check and retain the post-injection validation.
+**Previous sync-audit source changes relative to the compact-salary-reset ZIP:** README, `scripts/stamp-build.js`, and the three GitHub workflows. Application HTML, salary formulas, Excel code, service worker runtime, native resources, branding and app identity remain byte-identical. Build/cache IDs already match. Workflows now automatically repair a stale stamp before the public-source check and retain the post-injection validation.
+
+## 13. Previous zero-amount entry update — 27 December 2026
+
+Source changes: `www/index.html`, `www/sw.js` (matching build/cache stamp), and `README.md`. No changes to salary or transaction accounting formulas, persisted data schema, Excel import/export, native code, workflow or signing identity. The package still contains all 34 required source files.
+
+Acceptance tests: focus/click on plain numeric zero selects it; nonzero, expressions, read-only and disabled inputs are not selected; zero salary fields render blank with placeholder; monthly/annualized values reconcile; CTC-only calculated Monthly continues displaying numeric zero; reset empties editable amount fields and totals remain zero. Existing records and recovery backups are unaffected by focus. Actual desktop/mobile focus and touch interaction still needs a real device/browser test.
+
+## 14. Previous Cashflow entry update — 27 December 2026
+
+Updated `www/index.html`, `www/sw.js` (matching build/cache stamp) and README. The 34-file source inventory is unchanged. Verify the header and floating Add actions, Person + Add new list, case-insensitive duplicate validation, prior selection on Done without adding, chosen person on Add + Done, expression preservation and preview, editing an existing entry without duplication, local storage failure rollback, and real browser/device interaction. Financial calculations, Excel import/export, security handlers, and signing workflows are unchanged. JSON is still the appropriate full backup for standalone dropdown choices; Excel continues to store Cashflow entries and their associated persons.
+
+## 15. Session-only draft recovery — 27 December 2026
+
+Updated `www/index.html`, the paired `www/sw.js` cache stamp and `README.md`. The package retains the same 34 required source files. Covered forms include new/edit transactions and Cashflow, category and person/payment lists, salary revision/month and custom row controls, card entries and lists, pasted bank messages, copy/move, profile/tab setup, Drive configuration and Inbox approval/grouping. Non-editable status sheets and security/destructive-confirmation windows are excluded.
+
+Verification: 215 existing functional regression checks and eight focused draft-controller checks passed using isolated test data and a simulated DOM; no storage or ledger changes occur just from parking/reopening. Successful data replacement clears draft context; failed protected import preserves it. Native/browser Back history and physical touch interactions still require live testing. Restart/reload clears the in-memory drafts by design.
+
+## 16. Wider desktop salary editor — 27 December 2026
+
+The base salary editor remains capped at 740 CSS pixels. For desktop screens at least 800 CSS pixels wide with hover and a fine pointer, `fintech-salary-edit-table` now overrides the salary sheet maximum width to `min(1120px, calc(100% - 32px))`. It applies only to sheets containing the salary edit table: salary revisions, Add a month and editing an existing month. The width is viewport-aware; the compact treatment selector, fonts, row actions and mobile scroll/touch behaviour are unchanged. Other dialogs retain their original width. No arithmetic, salary data, Excel, draft recovery or Android code has changed.
+
+Changed files: `www/index.html`, `www/sw.js` (generated cache stamp), `README.md`. All 34 project files remain in the ZIP. Static project validation and ZIP integrity passed. The regression suite returned 214 passes and one expected exact-CSS comparison mismatch for the intentional desktop width rule; a revised scoped comparison passed, verifying that all remaining salary CSS and 44px mobile touch targets are unchanged. Eight draft-recovery and six service-worker checks passed. Live desktop and mobile rendering could not be verified because the local Chromium executable is unavailable. Visually check all three salary forms on desktop and mobile after deployment.
