@@ -52,7 +52,7 @@
 })();
 </script>
 <meta name="theme-color" content="#f3f6fb">
-<meta name="build" content="local-33a2a4d289f8">
+<meta name="build" content="local-f43bc5c5b825">
 <title>Finance Ledger</title>
 <link rel="manifest" href="./manifest.json">
 <link rel="icon" href="icon-192.png">
@@ -1034,7 +1034,7 @@ function resetBudget(){   // Budget & Categories has no 'All' choice, so Reset g
   ui.year = now.getFullYear(); ui.month = now.getMonth() + 1; render();
   toast('Filters reset to ' + MONTHS[now.getMonth()] + ' ' + now.getFullYear());
 }
-function setY(v){ ui.year=+v; render(); }
+function setY(v){if(selectableYear(v)){ui.year=+v;render();}}
 function setM(v){ ui.month=+v; render(); }
 /* app-icon style avatar (gold ring + blue swoosh + first letter of the name), used by the profile icon in the side menu */
 function profileSvg(ch){
@@ -1124,7 +1124,7 @@ function vHome(){
   const catA = new Map(); S.transactions.forEach(t => { const k=txCategory(t); if(!catA.has(k))catA.set(k,[]);catA.get(k).push(t); });
   const incCats = new Set(S.categories.filter(c => c.kind==='Income').map(c => c.name));
   const catARows = [...catA].filter(([k,l]) => !incCats.has(k) && l.some(t => t.type!=='Income')).map(([k,l]) => [k, agg(l).net]).filter(([,v])=>Math.abs(v)>0.005).sort((a,b)=>b[1]-a[1]);
-  const ys = years().filter(yy => yy===now.getFullYear() || S.transactions.some(t => yr(t)===yy)).sort((a,b)=>a-b);
+  const ys = years().filter(yy => yy===y || yy===now.getFullYear() || S.transactions.some(t => yr(t)===yy)).sort((a,b)=>a-b);
   const ann = ys.map(yy => agg(S.transactions.filter(t => yr(t)===yy)));
   const tgt = +S.settings.incomeTarget || 0;
   const ld = lastUpdated();
@@ -1134,7 +1134,7 @@ function vHome(){
   const firstD = S.transactions.reduce((mn, t) => (!mn || t.date < mn) ? t.date : mn, '');
 
   return topbar('{n} Finance Dashboard', '',
-    field('Year', `<select onchange="setY(this.value)">${opts(years(), y)}</select>`) +
+    field('Year', `<select onchange="setY(this.value)">${opts(xYearList(), y)}</select>`) +
     field('Month', `<select onchange="setM(this.value)">${MONTHS.map((mm,i)=>({mm,i})).map(({mm,i})=>`<option value="${i+1}" ${i+1===m?'selected':''}>${mm}</option>`).join('')}</select>`) +
     field('Last updated', `<div class="val">${ld ? niceDate(ld) : '—'}</div>`)) + `
   ${storageOK ? '' : '<div class="data-status" style="background:var(--red-tint);color:var(--red);border-color:#E8C1C6"><b>Changes will not be saved.</b> This browser view blocks storage. Open the file in Chrome (long-press ▸ Open with ▸ Chrome) or host the app, then try again.</div>'}
@@ -2498,7 +2498,7 @@ function vBudget(){   // one panel in Settings: budget tracker + the category li
   const inc = S.categories.filter(c=>c.kind==='Income').sort((a,b)=>a.name.localeCompare(b.name));
   const tb = rows.reduce((a,r)=>a+r.budget,0), ts = rows.filter(r=>r.budget>0).reduce((a,r)=>a+r.spent,0);
   return `<div class="panel budget-panel"><h3><span>🎯</span> Budget &amp; Categories <small>tap a category to edit its name, type or monthly budget</small></h3>
-    <div class="toolbar">${field('Year', `<select onchange="setY(this.value)">${opts(years(), ui.year)}</select>`)}
+    <div class="toolbar">${field('Year', `<select onchange="setY(this.value)">${opts(xYearList(), ui.year)}</select>`)}
       ${field('Month', `<select onchange="setM(this.value)">${MONTHS.map((mm,i)=>({mm,i})).map(({mm,i})=>`<option value="${i+1}" ${i+1===ui.month?'selected':''}>${mm}</option>`).join('')}</select>`)}
       <button class="loadbtn light resetbtn" onclick="resetBudget()" title="Back to the current month and year">↺ Reset filters</button></div>
     <div class="kpi-row budget-summary-row"><div class="kpi c-rate"><div class="lbl">Total Budget</div><div class="num">${money(tb)}</div></div>
@@ -2753,8 +2753,8 @@ function vGuide(){
   <li>Connection: green/red; ✓ synced, ↑ pending, ↻ syncing, ! failed/paused, – unverified/off. Verify upload receipt.</li></ul>
   <h4>7 · Excel and backup</h4>
   <ul><li>Export &amp; Import: Excel for editable reports; JSON for complete ledger (including Inbox), not device PIN/theme/sign-in.</li>
-  <li>Keep headers; add rows below entries, use real dates and edit numeric Amount. Settings category Type: Expense, Income or Both. Stale expressions clear. Cashflow Given is negative, Received positive; specify direction and Person. Older signs remain importable.</li>
-  <li>Salary: edit treatments, Company PF and Other Deduction independently. Salary Details contains custom components (Annualized and parent Month/Revision), earlier-year totals and stored revisions. Keep row metadata. Formulas are hidden; input cells are editable. Review → Unprotect Sheet (no password) for structural edits. Calculated totals are ignored on import.</li>
+  <li>Keep headers; add rows below entries, use real dates and edit numeric Amount. Pick Year and Month in Excel Settings (future years included); Dashboard follows. Successful import selects that period in the app. Settings category Type: Expense, Income or Both. Stale expressions clear. Cashflow Given is negative, Received positive; specify direction and Person only for Cashflow. Clear both when changing Type. Older signs remain importable.</li>
+  <li>Salary: edit treatments, Company PF and Other Deduction independently. Salary contains monthly pay, custom components (Annualized and parent Month/Revision), earlier-year totals and stored revisions in one sheet. Use the section links; unhide columns for advanced metadata. Keep row metadata. Formulas are hidden; input cells are editable. Review → Unprotect Sheet (no password) for structural edits. Calculated totals are ignored on import.</li>
   <li>Excel rejects invalid inputs; JSON warns about damaged rows. Review validation, duplicates and balance preview before confirming. A verified local recovery backup is required; restore/download it in Export &amp; Import. Failed/cancelled imports keep the previous checkpoint.</li></ul>
   <h4>8 · Security</h4>
   <ul><li>App lock: PIN, optional Fingerprint or supported Chrome verification (HTTPS); PIN fallback. Modification authorization lasts five minutes.</li>
@@ -3276,9 +3276,10 @@ let DXF = [];   // differential formats used by conditional formatting (colours 
 const xDxf = o => { const k = JSON.stringify(o); let i = DXF.findIndex(d => d.k === k); if (i < 0){ DXF.push({k, o}); i = DXF.length - 1; } return i; };
 const dxfXml = o => `<dxf>${(o.color || o.b) ? `<font>${o.b ? '<b/>' : ''}${o.color ? `<color rgb="FF${o.color}"/>` : ''}</font>` : ''}${o.nf ? `<numFmt numFmtId="${o.id}" formatCode="${xEsc(o.nf)}"/>` : ''}${o.fill ? `<fill><patternFill patternType="solid"><fgColor rgb="FF${o.fill}"/><bgColor rgb="FF${o.fill}"/></patternFill></fill>` : ''}</dxf>`;
 class XSheet {
-  constructor(name, sb, tab){ this.name = name; this.sb = sb; this.tab = tab; this.cells = new Map(); this.merges = []; this.cols = {}; this.rowH = {}; this.freeze = 0; this.filter = null; this.charts = []; this.bars = []; this.valid = []; this.cfs = []; this.scrollTo = 0; this.active = ''; this.hidden = new Set(); this.protect = false; this.editRanges=[]; }
+  constructor(name, sb, tab){ this.name = name; this.sb = sb; this.tab = tab; this.cells = new Map(); this.merges = []; this.cols = {}; this.rowH = {}; this.freeze = 0; this.filter = null; this.charts = []; this.bars = []; this.valid = []; this.cfs = []; this.scrollTo = 0; this.active = ''; this.hidden = new Set(); this.protect = false; this.editRanges=[]; this.links=[]; }
   put(r,c,v,style){this.cells.set(r*1000+c,{r,c,v,style:style||{}});}
   allowEdit(r1,r2,c1,c2){this.editRanges.push([r1,r2,c1,c2]);}
+  link(ref,location){this.links.push({ref,location});}
   merge(r1, c1, r2, c2){ this.merges.push(`${cref(r1,c1)}:${cref(r2,c2)}`); }
   width(c1, c2, w){ for (let c = c1; c <= c2; c++) this.cols[c] = w; }
   xml(hasDrawing, selected){
@@ -3309,7 +3310,7 @@ class XSheet {
       + `<sheetViews><sheetView showGridLines="0"${selected ? ' tabSelected="1"' : ''} workbookViewId="0">${pane}</sheetView></sheetViews><sheetFormatPr defaultRowHeight="15"/>`
       + `<cols>${cols}</cols><sheetData>${rows}</sheetData>${this.protect ? '<sheetProtection sheet="1" objects="1" scenarios="1" formatColumns="0" autoFilter="0" sort="0" formatRows="0"/>' : ''}${this.filter ? `<autoFilter ref="${this.filter}"/>` : ''}`
       + (this.merges.length ? `<mergeCells count="${this.merges.length}">${this.merges.map(m => `<mergeCell ref="${m}"/>`).join('')}</mergeCells>` : '')
-      + bars + cfx + (this.valid.length ? `<dataValidations count="${this.valid.length}">${this.valid.map(d => `<dataValidation type="list"${d.warn ? ` errorStyle="warning" errorTitle="Not in the list" error="${xEsc(d.warn)}"` : ''} allowBlank="1" showErrorMessage="1" sqref="${d.ref}"><formula1>${d.f ? xEsc(d.f) : '"' + xEsc(d.list) + '"'}</formula1></dataValidation>`).join('')}</dataValidations>` : '') + `<pageMargins left="0.4" right="0.4" top="0.5" bottom="0.5" header="0.3" footer="0.3"/><pageSetup orientation="landscape" fitToWidth="1" fitToHeight="0"/>`
+      + bars + cfx + (this.valid.length ? `<dataValidations count="${this.valid.length}">${this.valid.map(d => `<dataValidation type="${d.type||'list'}"${d.warn?` errorStyle="warning" errorTitle="Not in the list" error="${xEsc(d.warn)}"`:d.error?` errorStyle="stop" errorTitle="Invalid entry" error="${xEsc(d.error)}"`:''} allowBlank="${d.strict?0:1}" showErrorMessage="1" sqref="${d.ref}"><formula1>${d.f ? xEsc(d.f) : '"' + xEsc(d.list) + '"'}</formula1></dataValidation>`).join('')}</dataValidations>` : '') + (this.links.length?`<hyperlinks>${this.links.map(l=>`<hyperlink ref="${l.ref}" location="${xEsc(l.location)}"/>`).join('')}</hyperlinks>`:'') + `<pageMargins left="0.4" right="0.4" top="0.5" bottom="0.5" header="0.3" footer="0.3"/><pageSetup orientation="landscape" fitToWidth="1" fitToHeight="0"/>`
       + (hasDrawing ? '<drawing r:id="rId1"/>' : '') + `</worksheet>`;
   }
 }
@@ -3461,7 +3462,9 @@ const posNeg = n => n >= 0 ? XC.green : XC.red;
 const XR = 20000;   // formulas look at rows 7..XR of Transactions / Cashflow, so rows you add in Excel are counted
 const TR = c => `Transactions!$${c}$7:$${c}$${XR}`;
 const yRange = y => `${TR('B')},">="&DATE(${y},1,1),${TR('B')},"<"&DATE(${y}+1,1,1)`;
-const xYearList = () => { const ys = years().map(Number), lo = Math.min(...ys, now.getFullYear()), hi = Math.max(...ys, now.getFullYear()) + 1, out = []; for (let y = lo; y <= hi; y++) out.push(y); return out.join(','); };
+const selectableYear=y=>Number.isInteger(+y)&&+y>=1900&&+y<=9998;
+const xYearList = () => {const ys=years().filter(selectableYear),lo=Math.min(...ys,now.getFullYear()),hi=Math.min(9998,Math.max(...ys,now.getFullYear()+20));return Array.from({length:hi-lo+1},(_,i)=>lo+i);};
+
 const xMonthNo = cell => `MATCH(${cell},{${MONTHS.map(m => '"' + m + '"').join(',')}},0)`;   // month name in a cell -> 1..12
 const mRange = (y, m) => `${TR('B')},">="&DATE(${y},${m},1),${TR('B')},"<"&DATE(${y},${m}+1,1)`;
 // Excel cashflow inputs use money-in positive / money-out negative. Direction is authoritative.
@@ -3495,9 +3498,8 @@ function xDash(sb){
   sh.width(1,1,2.5); sh.width(2,9,15.5); sh.width(10,10,2.5);
   const nm = (S.settings.name || '').split(' ')[0];
   xHead(sh, (nm ? nm + "'s" : 'Your') + ' Finance Executive Dashboard', `Smart insights into your money, at a glance  ·  Last updated ${lastUpdated() ? niceDate(lastUpdated()) : '—'}  ·  Exported ${niceDate(today())}`, 9);
-  sh.put(3,2,'YEAR',{font:{sz:9,b:1,color:XC.cool}, v:'center', indent:1}); sh.put(3,3,Y,xInput({nf:'0'}));
-  sh.allowEdit(3,3,3,3);sh.valid.push({ref:'C3', list:xYearList(), warn:'That year is not in the list. Use it anyway?'});
-  sh.put(3,4,'◂ pick the year from the dropdown: every figure and chart on this sheet recalculates',{font:{sz:9,i:1,color:XC.muted}, v:'center', indent:1}); sh.merge(3,4,3,9); sh.rowH[3] = 20;
+  sh.put(3,2,'YEAR',{font:{sz:9,b:1,color:XC.cool}, v:'center', indent:1}); sh.put(3,3,{f:`IF(AND(ISNUMBER(Settings!$G$12),Settings!$G$12>=1900,Settings!$G$12<=9998,IFERROR(INT(Settings!$G$12)=Settings!$G$12,FALSE)),Settings!$G$12,${Y})`,v:Y},xInput({nf:'0'}));
+  sh.put(3,4,'◂ select the year in Settings. Dashboard and budget reports use that year.',{font:{sz:9,i:1,color:XC.muted}, v:'center', indent:1}); sh.merge(3,4,3,9); sh.rowH[3] = 20;
   const inY = S.transactions.filter(t => yr(t) === Y), inP = S.transactions.filter(t => yr(t) === Y-1);
   const A = agg(inY), P = agg(inP), ALL = agg(S.transactions), ratio = A.income ? A.expense / A.income : 0;
   const dI = xDelta(A.income, P.income, true, Y-1), dE = xDelta(A.expense, P.expense, false, Y-1), dV = xDelta(A.inv, P.inv, null, Y-1), dN = xDelta(A.net, P.net, true, Y-1), dC = xDelta(A.cash, P.cash, null, Y-1);
@@ -3536,19 +3538,26 @@ function xDash(sb){
   if (!cats.length){ sh.put(r,2,'No expense categories yet.', xTD({color:XC.muted})); r++; }
   r++;
 
-  const ys = years().filter(yy => yy === now.getFullYear() || S.transactions.some(t => yr(t) === yy)).sort((a,b) => a-b);
-  xH3(sh, r, 2, 9, 'Year-wise summary'); r++;
-  ['Year','Income','Expense','Investment','Cashflow','Balance','Savings Rate','Overall Balance'].forEach((h, i) => sh.put(r, 2+i, h, xTH(i ? 'right' : 'left'))); const yHead = r; r++;
-  const yFirst = r, yData = []; let cumN = 0; const cumArr = [];
-  ys.forEach(yy => { const a = agg(S.transactions.filter(t => yr(t) === yy)), cu = yy === Y, bg = cu ? XC.brassTint : XC.card; yData.push(a);
-    sh.put(r,2,yy,xTD({b:1, fill:bg, nf:'0', h:'left'}));
-    sh.put(r,3,{f:sumType('Income', yRange(`$B${r}`)), v:a.income},xTD({mono:1,nf:F,h:'right',fill:bg,b:cu}));
-    sh.put(r,4,{f:sumType('Expense', yRange(`$B${r}`)), v:a.expense},xTD({mono:1,nf:F,h:'right',fill:bg,b:cu}));
-    sh.put(r,5,{f:sumType('Investment', yRange(`$B${r}`)), v:a.inv},xTD({mono:1,nf:F,h:'right',fill:bg,b:cu}));
-    sh.put(r,6,{f:sumType('Cashflow', yRange(`$B${r}`)), v:a.cash},xTD({mono:1,nf:F,h:'right',fill:bg,b:cu}));
-    sh.put(r,7,{f:`C${r}-D${r}-E${r}-F${r}`, v:a.net},xTD({mono:1,nf:F,h:'right',fill:bg,b:cu,color:posNeg(a.net)})); sh.put(r,8,{f:`IF(C${r}>0,G${r}/C${r},0)`, v:a.rate},xTD({mono:1,nf:'0.0%',h:'right',fill:bg,b:cu,color:posNeg(a.rate)}));
-    cumN += a.net; sh.put(r,9,{f:`SUM(G$${yFirst}:G${r})`, v:cumN},xTD({mono:1,nf:F,h:'right',fill:bg,b:1,color:posNeg(cumN)})); cumArr.push(cumN); r++; });
-  const yLast = r-1; r++;
+  const ys=years().filter(yy=>yy===now.getFullYear()||S.transactions.some(t=>yr(t)===yy)).sort((a,b)=>a-b);
+  const selectedExtra=ys.includes(Y)?'':Y, chartYears=[...ys,selectedExtra];
+  xH3(sh,r,2,9,'Year-wise summary');r++;
+  ['Year','Income','Expense','Investment','Cashflow','Balance','Savings Rate','Overall Balance'].forEach((h,i)=>sh.put(r,2+i,h,xTH(i?'right':'left')));const yHead=r;r++;
+  const yFirst=r,yData=[];
+  chartYears.forEach((yy,i)=>{
+    const a=agg(yy===''?[]:S.transactions.filter(t=>yr(t)===yy)),cu=yy===Y,bg=cu?XC.brassTint:XC.card,extra=i===ys.length;
+    yData.push(a);
+    const yearCell=extra?{f:`IF(COUNTIF($B$${yFirst}:$B$${yFirst+ys.length-1},$C$3)=0,$C$3,"")`,v:yy}:yy;
+    sh.put(r,2,yearCell,xTD({b:1,fill:bg,nf:'0',h:'left'}));
+    const guard=f=>extra?`IF($B${r}="","",${f})`:f;
+    const value=v=>yy===''?'':v;
+    ['Income','Expense','Investment','Cashflow'].forEach((type,j)=>sh.put(r,3+j,{f:guard(sumType(type,yRange(`$B${r}`))),v:value([a.income,a.expense,a.inv,a.cash][j])},xTD({mono:1,nf:F,h:'right',fill:bg,b:cu})));
+    sh.put(r,7,{f:guard(`C${r}-D${r}-E${r}-F${r}`),v:value(a.net)},xTD({mono:1,nf:F,h:'right',fill:bg,b:cu,color:posNeg(a.net)}));
+    sh.put(r,8,{f:guard(`IF(C${r}>0,G${r}/C${r},0)`),v:value(a.rate)},xTD({mono:1,nf:'0.0%',h:'right',fill:bg,b:cu,color:posNeg(a.rate)}));
+    const through=`${TR('B')},"<"&DATE($B${r}+1,1,1)`,cum=agg(yy===''?[]:S.transactions.filter(t=>yr(t)<=yy)).net;
+    const calc=`${sumType('Income',through)}-${sumType('Expense',through)}-${sumType('Investment',through)}-${sumType('Cashflow',through)}`;
+    sh.put(r,9,{f:guard(calc),v:value(cum)},xTD({mono:1,nf:F,h:'right',fill:bg,b:1,color:posNeg(cum)}));r++;
+  });
+  const yLast=r-1;r++;
 
 
   // ---- KPI cards (formulas pointing at the tables above)
@@ -3587,7 +3596,7 @@ function xDash(sb){
     sh.charts.push({c1:1, r1:37, c2:9, r2:56, spec:{title:'Top Categories  ·  expenses (selected year)', catRef: rng(2, cFirst, last), cats: top.map(c=>c[0]), rot:'-2700000',
       bars:[{name:'Amount', nameRef:`Dashboard!$C$${cHead}`, ref: rng(3, cFirst, last), color:XCH.expense, vals: top.map(c=>c[1])}]}}); }
   const yser = (c, head, color, vals, dash) => ({name: head, nameRef:`Dashboard!$${colName(c)}$${yHead}`, ref: rng(c, yFirst, yLast), color, vals, dash});
-  sh.charts.push({c1:1, r1:57, c2:9, r2:76, spec:{title:'Annual Income vs Expenses + Balance Trend', catRef: rng(2, yFirst, yLast), cats: ys.map(String),
+  sh.charts.push({c1:1, r1:57, c2:9, r2:76, spec:{title:'Annual Income vs Expenses + Balance Trend', catRef: rng(2, yFirst, yLast), cats: chartYears.map(String),
     bars:[yser(3,'Income',XCH.income,yData.map(a=>a.income)), yser(4,'Expense',XCH.expense,yData.map(a=>a.expense)), yser(5,'Investment',XCH.inv,yData.map(a=>a.inv))],
     lines:[yser(7,'Balance',XCH.net,yData.map(a=>a.net),1)]}});
   return sh;
@@ -3614,7 +3623,7 @@ function xTx(sb, template=false){
   sh.put(6, 12, 'Person_Order', xTH('left')); sh.hidden.add(12); sh.width(12, 12, 12);
   { const seenP = new Set(); let nP = 0;
     for (let r = 7; r <= XR; r++){ const t = list[r - 7]; let v = ''; if (t && t.cf && t.name){ const k = String(t.name).toLowerCase(); if (!seenP.has(k)){ seenP.add(k); v = ++nP; } }
-      sh.put(r, 12, {f:`IF($J${r}="","",IF(COUNTIF($J$7:$J${r},$J${r})=1,MAX($L$6:$L${r-1})+1,""))`, v}, xTD({mono:1,h:'right'})); } }
+      sh.put(r, 12, {f:`IF(OR($E${r}<>"Cashflow",$J${r}=""),"",IF(COUNTIFS($E$7:$E${r},"Cashflow",$J$7:$J${r},$J${r})=1,MAX($L$6:$L${r-1})+1,""))`, v}, xTD({mono:1,h:'right'})); } }
   if (template){
     // __define-ocg__: keep the template note separate from the KPI-card merges on row 3.
     sh.put(5,2,'Template note: delete or replace these 5 sample rows before importing.',{font:{sz:9,b:1,color:XC.brassDark},fill:XC.brassTint,wrap:true,v:'center',indent:1});
@@ -3634,8 +3643,13 @@ function xTx(sb, template=false){
   sh.filter = `B6:K${end}`; sh.freeze = 6; sh.scrollTo = Math.max(7, nw - 22); sh.active = `B${nw}`;   // opens on the newest rows, cursor on the first empty row
   const pays = [...new Set([...PAY.filter(Boolean), ...S.transactions.map(t => t.payment).filter(Boolean)])].filter(p => !p.includes(','));
   sh.valid.push({ref:`E7:E${XR}`, list:'Income,Expense,Investment,Cashflow'});
-  sh.valid.push({ref:`I7:I${XR}`, list:'Given,Received'});
-  sh.cfs.push({ref:`I7:I${end}`, dxf:xDxf({color:XC.red,fill:XC.redTint,b:1}), formula:`$I7="Given"`}, {ref:`I7:I${end}`, dxf:xDxf({color:XC.green,fill:XC.greenTint,b:1}), formula:`$I7="Received"`});
+  // Dependent list: a non-Cashflow row only has a blank choice. Stop validation blocks ordinary invalid typing.
+  sh.hidden.add(13);sh.put(2,13,'Given',xTD());sh.put(3,13,'Received',xTD());sh.put(4,13,'',xTD());
+  sh.valid.push({ref:`I7:I${XR}`,f:'INDIRECT(IF($E7="Cashflow","$M$2:$M$3","$M$4:$M$4"))',strict:true,error:'Choose Cashflow in Type before selecting Given or Received.'},
+    {ref:`J7:J${XR}`,type:'custom',f:'OR($J7="",AND($E7="Cashflow",LEN(TRIM($J7))>0,LEFT(TRIM($J7),2)<>"__"))',strict:true,error:'Person is only available for Cashflow transactions.'});
+  sh.cfs.push({ref:`I7:J${end}`,dxf:xDxf({fill:XC.line,color:XC.muted}),formula:'AND($E7<>"Cashflow",I7="")'},
+    {ref:`I7:J${end}`,dxf:xDxf({fill:XC.redTint,color:XC.red,b:1}),formula:'AND($E7<>"Cashflow",I7<>"")'});
+  sh.cfs.push({ref:`I7:I${end}`, dxf:xDxf({color:XC.red,fill:XC.redTint,b:1}), formula:`AND($E7="Cashflow",$I7="Given")`}, {ref:`I7:I${end}`, dxf:xDxf({color:XC.green,fill:XC.greenTint,b:1}), formula:`AND($E7="Cashflow",$I7="Received")`});
   sh.valid.push({ref:`D7:D${XR}`, f:`Settings!$B$${SET_CAT_FIRST}:$B$${SET_CAT_FIRST + 520}`, warn:'This category is not on the Settings sheet yet. Add it there first so the budget and dashboard know about it. Keep it anyway?'});
   sh.valid.push({ref:`F7:F${XR}`, list: pays.join(','), warn:'This payment method is not in the list. Keep it anyway?'});
   return sh;
@@ -3669,175 +3683,101 @@ function xCf(sb, template=false){   // People tracking only: every figure is a f
 }
 
 const SAL_EXTRA_SHEET='FL Custom Salary Rows'; // legacy import only
-const SAL_DETAILS_SHEET='Salary Details';
-const SAL_HISTORY_COL=9, SAL_REV_COL=16;
+const SAL_DETAILS_SHEET='Salary Details'; // legacy import only
 const SAL_EXTRA_HEADER=['Record','Effective month','Description','Treatment','Annualized','Monthly (calculated)'];
-function xSalaryDetails(sb,template=false){
-  const sh=new XSheet(SAL_DETAILS_SHEET,sb,XC.green),F=inr(),rows=[];
-  if(!template){
-    for(const [scope,records] of [['Month',salSorted()],['Revision',S.salRevs||[]]]) for(const rec of records)for(const extra of salCleanExtras(rec.extraSalaryRows))rows.push({scope,ym:rec.ym,...extra});
-  }
-  sh.width(1,1,2.5);sh.width(2,3,17);sh.width(4,4,36);sh.width(5,5,22);sh.width(6,7,19);
-  xHead(sh,'Salary Details','Custom components (B:G) · earlier-year totals (I:N) · stored revisions (P onwards), including future revisions. Edit input cells; totals recalculate.',14);
-  xH3(sh,4,2,7,'Custom components · Add / Deduct / CTC only · edit Annualized');
-  xH3(sh,4,SAL_HISTORY_COL,SAL_HISTORY_COL+5,'Earlier years · yearly totals only');
-  xH3(sh,4,SAL_REV_COL,SAL_REV_COL+5,'Stored salary revisions · including future revisions');
-  SAL_EXTRA_HEADER.forEach((h,i)=>sh.put(5,2+i,h,xTH(i>=4?'right':'left')));
-  for(let i=0;i<rows.length+60;i++){
-    const n=6+i,r=rows[i];
-    sh.put(n,2,r?r.scope:'',xTD());sh.put(n,3,r?xDate(r.ym+'-01'):'',xTD({nf:'mmm yyyy'}));
-    sh.put(n,4,r?r.description:'',xTD());sh.put(n,5,r?r.kind:'',xTD());
-    sh.put(n,6,r?r.annual:'',xTD({mono:1,nf:F,h:'right'}));
-    sh.put(n,7,{f:`IF(F${n}="","",F${n}/12)`,v:r?r.annual/12:''},xTD({mono:1,nf:F,h:'right',fill:XC.calc}));
-  }
-  sh.valid.push({ref:`B6:B${XR}`,list:'Month,Revision'},{ref:`E6:E${XR}`,list:'Add,Deduct,CTC only'});
-  sh.allowEdit(6,rows.length+65,2,6);
-  const leg=template?[]:S.salaryLegacy||[],rvs=template?[]:(S.salRevs||[]).slice().sort((a,b)=>a.ym.localeCompare(b.ym));
-  const hc=SAL_HISTORY_COL,rc=SAL_REV_COL,rd=rc+1+REV_X.length,rm=rd+REV_DESC_X.length,rt=rm+1,ro=rt+REV_KIND_X.length;
-  sh.width(hc,hc,16);sh.width(hc+1,hc+1,28);sh.width(hc+2,hc+5,17);
-  ['FY','Company','Gross','HRA','PF','Pro tax'].forEach((h,i)=>sh.put(5,hc+i,h,xTH(i>1?'right':'left')));
-  for(let i=0;i<leg.length+30;i++){const r=6+i,l=leg[i];sh.put(r,hc,l?.fy||'',xTD({b:1}));sh.put(r,hc+1,l?.company||'',xTD());
-    ['gross','hra','pf','proTax'].forEach((k,j)=>sh.put(r,hc+2+j,l?l[k]||0:'',xTD({mono:1,nf:F,h:'right'})));}
-  sh.allowEdit(6,leg.length+35,hc,hc+5);
-  sh.width(rc,rc,18);sh.width(rc+1,rd-1,17);sh.width(rd,rm-1,24);sh.width(rm,rm,28);sh.width(rt,ro-1,21);sh.width(ro,ro,40);
-  sh.put(5,rc,'Revision month',xTH('left'));REV_X.forEach(([,h],i)=>sh.put(5,rc+1+i,h,xTH('right')));
-  REV_DESC_X.forEach(([,h],i)=>sh.put(5,rd+i,h,xTH('left')));sh.put(5,rm,SAL_REMOVED_HEADER,xTH('left'));
-  REV_KIND_X.forEach(([,h],i)=>sh.put(5,rt+i,h,xTH('left')));sh.put(5,ro,SAL_ROW_ORDER_HEADER,xTH('left'));
-  for(let i=0;i<rvs.length+30;i++){const r=6+i,v=rvs[i],labels=salCleanDescriptions(v?.descriptions);
-    sh.put(r,rc,v?xDate(v.ym+'-01'):'',xTD({b:1,nf:'mmm yyyy',h:'left'}));
-    REV_X.forEach(([k],j)=>sh.put(r,rc+1+j,v?(k==='employerPf'?salMonthlyValue(v,k):(v[k]||0)):'',xTD({mono:1,nf:F,h:'right'})));
-    REV_DESC_X.forEach(([k],j)=>sh.put(r,rd+j,labels[k]||'',xTD()));sh.put(r,rm,v?salRemovedKeys(v.removedSalaryRows,v,false).join(', '):'',xTD());
-    REV_KIND_X.forEach(([k],j)=>sh.put(r,rt+j,v?salKind(v,k):'',xTD()));sh.put(r,ro,v?salCleanRowOrder(v.salaryRowOrder,salCleanExtras(v.extraSalaryRows).length,false).join(', '):'',xTD());}
-  sh.allowEdit(6,rvs.length+35,rc,ro);
-  REV_KIND_X.forEach(([,h],i)=>{const c=colName(rt+i);sh.valid.push({ref:`${c}6:${c}${XR}`,list:'Add,Deduct,CTC only'});});
-  sh.rowH[5]=32;sh.freeze=5;return sh;
-}
-// The monthly sheet calculates the three custom totals from the extra component sheet.
-// Match actual Excel dates by calendar month (not necessarily just day one).
-function xSalExtraFormula(b,kind,monthly){
-  const range=c=>`'${SAL_DETAILS_SHEET}'!$${c}$6:$${c}$${XR}`;
-  return `SUMIFS(${range('F')},${range('B')},"Month",${range('C')},">="&DATE(YEAR($B${b}),MONTH($B${b}),1),${range('C')},"<"&DATE(YEAR($B${b}),MONTH($B${b})+1,1),${range('E')},"${kind}")${monthly?'/12':''}`;
-}
+const SAL_SECTIONS={month:'Monthly salary entries',extra:'Custom salary components',history:'Earlier-year salary totals',revision:'Stored salary revisions'};
+const SAL_SINGLE_TAG='Salary records · one sheet';
 function xSal(sb, template=false){
   const sh = new XSheet('Salary', sb, XC.green), F = inr(), sampleSalary = [
-    {ym:'2026-01',basic:30000,hra:12000,conAll:3000,medAll:1000,spAll:1500,advStat:500,internet:1000,incentive:0,pf:3600,proTax:200,incentiveP:1500,medIns:12000,gratuity:18000},
-    {ym:'2026-02',basic:30000,hra:12000,conAll:3000,medAll:1000,spAll:1500,advStat:500,internet:1000,incentive:0,pf:3600,proTax:200,incentiveP:1500,medIns:12000,gratuity:18000},
-    {ym:'2026-03',basic:30000,hra:12000,conAll:3000,medAll:1000,spAll:1500,advStat:500,internet:1000,incentive:5000,pf:3600,proTax:200,incentiveP:1500,medIns:12000,gratuity:18000},
-    {ym:'2026-04',basic:34000,hra:13600,conAll:3400,medAll:1100,spAll:1700,advStat:600,internet:1000,incentive:0,pf:4080,proTax:200,incentiveP:1700,medIns:12000,gratuity:20400},
-    {ym:'2026-05',basic:34000,hra:13600,conAll:3400,medAll:1100,spAll:1700,advStat:600,internet:1000,incentive:0,pf:4080,proTax:200,incentiveP:1700,medIns:12000,gratuity:20400}
+    {ym:'2026-01',basic:30000,hra:12000,conAll:3000,medAll:0,spAll:1500,advStat:0,internet:0,incentive:0,pf:3600,employerPf:3600,otherDeduct:0,proTax:200,incentiveP:1500,medIns:12000,gratuity:18000},
+    {ym:'2026-02',basic:30000,hra:12000,conAll:3000,medAll:0,spAll:1500,advStat:0,internet:0,incentive:0,pf:3600,employerPf:3600,otherDeduct:0,proTax:200,incentiveP:1500,medIns:12000,gratuity:18000},
+    {ym:'2026-03',basic:30000,hra:12000,conAll:3000,medAll:0,spAll:1500,advStat:0,internet:0,incentive:5000,pf:3600,employerPf:3600,otherDeduct:0,proTax:200,incentiveP:1500,medIns:12000,gratuity:18000},
+    {ym:'2026-04',basic:34000,hra:13600,conAll:3400,medAll:0,spAll:1700,advStat:0,internet:0,incentive:0,pf:4080,employerPf:4080,otherDeduct:0,proTax:200,incentiveP:1700,medIns:12000,gratuity:20400},
+    {ym:'2026-05',basic:34000,hra:13600,conAll:3400,medAll:0,spAll:1700,advStat:0,internet:0,incentive:0,pf:4080,employerPf:4080,otherDeduct:0,proTax:200,incentiveP:1700,medIns:12000,gratuity:20400}
   ];
   const list = template ? sampleSalary : salSorted(), revs = template ? (() => { const out=[]; for(let i=1;i<list.length;i++){const a=sCtc(list[i-1]),b=sCtc(list[i]),ia=sInHandRev(list[i-1]),ib=sInHandRev(list[i]);if(Math.abs(b-a)>=1||Math.abs(ib-ia)>=1)out.push({ym:list[i].ym,prevYm:list[i-1].ym,ihFrom:ia,ihTo:ib,ihPct:ia?(ib-ia)/ia:0,ctcFrom:a,ctcTo:b,ctcChange:b-a,ctcPct:a?(b-a)/a:0});} return out; })() : salRevisions(), fys = template ? (() => { const m={}; list.forEach(r=>{const fy=fyLabel(r.ym),a=m[fy]|| (m[fy]={fy,months:0,gross:0,bonus:0,inHand:0});a.months++;a.gross+=sGross(r);a.bonus+=sBonus(r);a.inHand+=sInHand(r);});return Object.values(m);})() : salFY(), nowYm = ymPrev(), SPARE = 60;
-  const extraFirst=20+SAL_DESC_X.length,extraCols=[colName(extraFirst),colName(extraFirst+1),colName(extraFirst+2)];
-  const treatmentFirst=extraFirst+4,bonusIndex=treatmentFirst+SAL_KIND_X.length,bonusCol=colName(bonusIndex);
-  const newFirst=bonusIndex+1,grossCompCol=newFirst+SAL_NEW_X.length,totalCompCol=grossCompCol+1,orderCol=totalCompCol+1;
-  sh.width(treatmentFirst,totalCompCol,23);sh.width(orderCol,orderCol,40);
-  sh.width(1,1,2.5); sh.width(2,2,18); sh.width(3,19,14); sh.width(20,19+SAL_DESC_X.length,24); sh.width(20+SAL_DESC_X.length,22+SAL_DESC_X.length,19);sh.width(23+SAL_DESC_X.length,23+SAL_DESC_X.length,28);
-  xHead(sh, 'Salary Tracker', `${list.length} months  ·  revisions are based on In-hand and Total CTC  ·  "Month by month" is imported by Settings → Import from Excel; blue-grey header columns are formulas  ·  shown up to last month, no projections  ·  to add a month type its date in the next empty row, the pay columns carry forward from the row above`, 19);
-  // fixed layout so the revision / FY formulas can point at the month table
-  const revFirst = 6, revLast = revFirst + Math.max(1, revs.length) - 1;
-  const fyH3 = revLast + 2, fyFirst = fyH3 + 2, fyLast = fyFirst + fys.length - 1;
-  const mH3 = fyLast + 3, mHead = mH3 + 1, mFirst = mHead + 1;
-  const rowOf = {}; list.forEach((m, i) => rowOf[m.ym] = mFirst + i);
-  const MR = c => `$${c}$${mFirst}:$${c}$${XR}`;
-  const PCT = '+0.0%;-0.0%;0.0%', CHG = `"+${S.settings.currency || '₹'}"#,##0;"−${S.settings.currency || '₹'}"#,##0`;
+  // Keep frequently used pay/CTC inputs together. Legacy inputs and technical metadata are retained and hidden if not needed.
+  const colKeys=['ym','basic','hra','conAll','employerPf','spAll','otherDeduct','proTax','incentive','_g','pf','incentiveP','_i','medIns','gratuity','_annualGross','_annualTotal','_c','medAll','advStat','internet','_f'];
+  const headers=new Map([...SAL_X,...SAL_NEW_X,['_annualGross','Annual Gross Compensation'],['_annualTotal','Annual Total Compensation']]);
+  const C=Object.fromEntries(colKeys.map((k,i)=>[k,i+2])), raw=k=>colName(C[k]);
+  const descFirst=colKeys.length+2,extraFirst=descFirst+SAL_DESC_X.length,removed=extraFirst+3,treatmentFirst=removed+1,bonusIndex=treatmentFirst+SAL_KIND_X.length,orderCol=bonusIndex+1;
+  const descCol=k=>descFirst+SAL_DESC_X.findIndex(([key])=>key===k),kindCol=k=>treatmentFirst+SAL_KIND_X.findIndex(([key])=>key===k);
+  const stored=template?[]:(S.salRevs||[]).slice().sort((a,b)=>a.ym.localeCompare(b.ym)),leg=template?[]:(S.salaryLegacy||[]);
+  const extras=[];if(!template)for(const [scope,records] of [['Month',list],['Revision',stored]])for(const rec of records)for(const extra of salCleanExtras(rec.extraSalaryRows))extras.push({scope,ym:rec.ym,...extra});
+  sh.width(1,1,2.5);sh.width(2,2,22);sh.width(3,19,18);sh.width(20,orderCol,24);
+  sh.width(4,4,28);sh.width(5,5,22);
+  for(let c=descFirst;c<=orderCol;c++)sh.hidden.add(c);
+  sh.hidden.add(C._f);
+  for(const k of ['medAll','advStat','internet'])if(![...list,...stored].some(rec=>!!Number(rec[k])||!!rec.descriptions?.[k]||!!rec.salaryTreatments?.[k]))sh.hidden.add(C[k]);
+  xHead(sh,'Salary Tracker','All salary inputs are in this sheet. Edit visible pay fields; use Unhide columns for descriptions, treatments and technical metadata. Use the links below to jump to each table.',19);
+  const revFirst=6,revLast=revFirst+Math.max(1,revs.length)-1,fyH3=revLast+2,fyFirst=fyH3+2,fyLast=fyFirst+fys.length-1;
+  const mH3=fyLast+3,mHead=mH3+1,mFirst=mHead+1,lastRow=mFirst+list.length-1,salEnd=lastRow+48;
+  const eTitle=salEnd+2,eHead=eTitle+1,eFirst=eHead+1,eEnd=eFirst+extras.length+47;
+  const hTitle=eEnd+2,hHead=hTitle+1,hFirst=hHead+1,hEnd=hFirst+leg.length+11;
+  const rTitle=hEnd+2,rHead=rTitle+1,rFirst=rHead+1,rEnd=rFirst+stored.length+23;
+  const rowOf={};list.forEach((m,i)=>rowOf[m.ym]=mFirst+i);
+  const MR=c=>`$${c}$${mFirst}:$${c}$${salEnd}`;
+  const extraRange=c=>`$${c}$${eFirst}:$${c}$${eEnd}`;
+  const extraFormula=(b,kind,monthly)=>`SUMIFS(${extraRange('F')},${extraRange('B')},"Month",${extraRange('C')},">="&DATE(YEAR($B${b}),MONTH($B${b}),1),${extraRange('C')},"<"&DATE(YEAR($B${b}),MONTH($B${b})+1,1),${extraRange('E')},"${kind}")${monthly?'/12':''}`;
+  const PCT='+0.0%;-0.0%;0.0%',CHG=`"+${S.settings.currency||'₹'}"#,##0;"−${S.settings.currency||'₹'}"#,##0`;
+  sh.put(3,2,SAL_SINGLE_TAG,xTD({b:1}));sh.merge(3,2,3,3);
+  [['Monthly pay',mH3,4],['Custom components',eTitle,6],['Earlier years',hTitle,8],['Stored revisions',rTitle,10]].forEach(([label,target,c])=>{sh.put(3,c,label,{font:{b:1,color:XC.blue,sz:10},fill:XC.blueTint,h:'center',v:'center'});sh.merge(3,c,3,c+1);sh.link(cref(3,c),`'Salary'!B${target}`);});sh.rowH[3]=23;
 
-  xH3(sh, 4, 2, 9, 'Salary revisions  ·  from the month table below');
-  ['Effective','In-hand / mo before','In-hand / mo after','In-hand %','Total CTC before','Total CTC after','CTC change','CTC %'].forEach((h, i) => sh.put(5, 2+i, h, xTH(i ? 'right' : 'left')));
-  let r = revFirst;
-  if (!revs.length){ sh.put(r,2,'No change in Total CTC recorded yet.',xTD({color:XC.muted})); }
-  revs.slice().reverse().forEach(v => { const a = rowOf[v.prevYm], b = rowOf[v.ym];
-    sh.put(r,2,ymLabel(v.ym),xTD({b:1}));
-    sh.put(r,3,{f:`R${a}`, v:v.ihFrom},xTD({mono:1,nf:F,h:'right'})); sh.put(r,4,{f:`R${b}`, v:v.ihTo},xTD({mono:1,nf:F,h:'right'}));
-    sh.put(r,5,{f:`IF(C${r}>0,D${r}/C${r}-1,0)`, v:v.ihPct},xTD({mono:1,b:1,nf:PCT,h:'right',color:posNeg(v.ihPct)}));
-    sh.put(r,6,{f:`S${a}`, v:v.ctcFrom},xTD({mono:1,nf:F,h:'right'})); sh.put(r,7,{f:`S${b}`, v:v.ctcTo},xTD({mono:1,nf:F,h:'right'}));
-    sh.put(r,8,{f:`G${r}-F${r}`, v:v.ctcChange},xTD({mono:1,b:1,nf:CHG,h:'right',color:posNeg(v.ctcChange)}));
-    sh.put(r,9,{f:`IF(F${r}>0,H${r}/F${r},0)`, v:v.ctcPct},xTD({mono:1,b:1,nf:PCT,h:'right',color:posNeg(v.ctcPct)})); r++; });
-
-  xH3(sh, fyH3, 2, 7, 'Financial years  ·  from the month table below');
-  ['FY','Months','Gross','Bonus','In-hand','Avg / month'].forEach((h, i) => sh.put(fyH3+1, 2+i, h, xTH(i ? 'right' : 'left')));
-  r = fyFirst;
-  fys.slice().reverse().forEach(a => { const cu = a.fy === fyLabel(nowYm), bg = cu ? XC.brassTint : XC.card;
-    const lo = `DATE(VALUE(LEFT($B${r},4)),4,1)`, hi = `DATE(VALUE(LEFT($B${r},4))+1,4,1)`, win = `${MR('B')},">="&${lo},${MR('B')},"<"&${hi}`;
-    sh.put(r,2,a.fy,xTD({b:1,fill:bg}));
-    sh.put(r,3,{f:`COUNTIFS(${win})`, v:a.months},xTD({mono:1,nf:'0',h:'right',fill:bg}));
-    sh.put(r,4,{f:`SUMIFS(${MR('K')},${win})`, v:a.gross},xTD({mono:1,nf:F,h:'right',fill:bg}));
-    sh.put(r,5,{f:`SUMIFS(${MR(bonusCol)},${win})`, v:a.bonus},xTD({mono:1,nf:F,h:'right',fill:bg}));
-    sh.put(r,6,{f:`SUMIFS(${MR('N')},${win})`, v:a.inHand},xTD({mono:1,nf:F,h:'right',fill:bg,b:1}));
-    sh.put(r,7,{f:`IF(C${r}>0,(F${r}-E${r})/C${r},0)`, v:(a.inHand - a.bonus)/a.months},xTD({mono:1,nf:F,h:'right',fill:bg})); r++; });
-
-  const totalRow=fyLast+1, legacyGross=template?0:(S.salaryLegacy||[]).reduce((n,l)=>n+l.gross,0);
-  sh.put(totalRow,2,'Total',xTH('left'));
-  [ ['K',4,'gross'], [bonusCol,5,'bonus'], ['N',6,'inHand'] ].forEach(([col,c,key])=>sh.put(totalRow,c,{f:`SUM(${MR(col)})${key==='gross'?`+SUM('${SAL_DETAILS_SHEET}'!K6:K${XR})`:''}`,v:fys.reduce((n,a)=>n+a[key],0)+(key==='gross'?legacyGross:0)},xTD({b:1,nf:F,h:'right',fill:XC.brassTint})));
-  xH3(sh, mH3, 2, 19, 'Month by month  ·  edit the white columns; to add a month type its date in the next empty row, it copies the pay of the month above (bonus left blank)');
-  SAL_X.forEach(([k, h], i) => sh.put(mHead, 2+i, h, k[0] === '_' ? {...xTH('right'), fill:XC.calc} : xTH(i === 0 ? 'left' : 'right'))); sh.rowH[mHead] = 30;
-  SAL_DESC_X.forEach(([,h],i)=>sh.put(mHead,20+i,h,xTH('left')));
-  ['Custom add / mo','Custom deduct / mo','Custom CTC / yr'].forEach((h,i)=>sh.put(mHead,extraFirst+i,h,{...xTH('right'),fill:XC.calc})); sh.put(mHead,extraFirst+3,SAL_REMOVED_HEADER,xTH('left'));
-  SAL_KIND_X.forEach(([,h],i)=>sh.put(mHead,treatmentFirst+i,h,xTH('left')));
-  sh.put(mHead,bonusIndex,'Bonus received (calculated)',{...xTH('right'),fill:XC.calc});
-  SAL_NEW_X.forEach(([,h],i)=>sh.put(mHead,newFirst+i,h,xTH('right')));
-  sh.put(mHead,grossCompCol,'Annual Gross Compensation',{...xTH('right'),fill:XC.calc});
-  sh.put(mHead,totalCompCol,'Annual Total Compensation',{...xTH('right'),fill:XC.calc});sh.put(mHead,orderCol,SAL_ROW_ORDER_HEADER,xTH('left'));
-  const putTreatments=(b,m)=>SAL_KIND_X.forEach(([k],i)=>{
-    sh.put(b,treatmentFirst+i,m?salKind(m,k):{f:k==='incentive'?`IF($B${b}="","","Add")`:`IF($B${b}="","",${colName(treatmentFirst+i)}${b-1})`,v:''},xTD());
-  });
-  // Match the app's default/special treatments and any explicit standard-row overrides.
+  xH3(sh,4,2,9,'Salary revisions · calculated from recorded months');
+  ['Effective','In-hand / mo before','In-hand / mo after','In-hand %','Total CTC before','Total CTC after','CTC change','CTC %'].forEach((h,i)=>sh.put(5,2+i,h,xTH(i?'right':'left')));
+  let r=revFirst;if(!revs.length)sh.put(r,2,'No salary change recorded.',xTD({color:XC.muted}));
+  revs.slice().reverse().forEach(v=>{const a=rowOf[v.prevYm],b=rowOf[v.ym];sh.put(r,2,ymLabel(v.ym),xTD({b:1}));
+    sh.put(r,3,{f:`${raw('_f')}${a}`,v:v.ihFrom},xTD({mono:1,nf:F,h:'right'}));sh.put(r,4,{f:`${raw('_f')}${b}`,v:v.ihTo},xTD({mono:1,nf:F,h:'right'}));
+    sh.put(r,5,{f:`IF(C${r}>0,D${r}/C${r}-1,0)`,v:v.ihPct},xTD({mono:1,nf:PCT,h:'right'}));sh.put(r,6,{f:`${raw('_c')}${a}`,v:v.ctcFrom},xTD({mono:1,nf:F,h:'right'}));sh.put(r,7,{f:`${raw('_c')}${b}`,v:v.ctcTo},xTD({mono:1,nf:F,h:'right'}));
+    sh.put(r,8,{f:`G${r}-F${r}`,v:v.ctcChange},xTD({mono:1,nf:CHG,h:'right'}));sh.put(r,9,{f:`IF(F${r}>0,H${r}/F${r},0)`,v:v.ctcPct},xTD({mono:1,nf:PCT,h:'right'}));r++;});
+  xH3(sh,fyH3,2,7,'Financial years · calculated from recorded months');
+  ['FY','Months','Gross','Bonus','In-hand','Avg / month'].forEach((h,i)=>sh.put(fyH3+1,2+i,h,xTH(i?'right':'left')));
+  r=fyFirst;fys.slice().reverse().forEach(a=>{const bg=a.fy===fyLabel(nowYm)?XC.brassTint:XC.card,lo=`DATE(VALUE(LEFT($B${r},4)),4,1)`,hi=`DATE(VALUE(LEFT($B${r},4))+1,4,1)`,win=`${MR('B')},">="&${lo},${MR('B')},"<"&${hi}`;
+    sh.put(r,2,a.fy,xTD({b:1,fill:bg}));sh.put(r,3,{f:`COUNTIFS(${win})`,v:a.months},xTD({mono:1,nf:'0',h:'right',fill:bg}));
+    [[raw('_g'),4,'gross'],[colName(bonusIndex),5,'bonus'],[raw('_i'),6,'inHand']].forEach(([col,c,key])=>sh.put(r,c,{f:`SUMIFS(${MR(col)},${win})`,v:a[key]},xTD({mono:1,nf:F,h:'right',fill:bg})));
+    sh.put(r,7,{f:`IF(C${r}>0,(F${r}-E${r})/C${r},0)`,v:a.months?(a.inHand-a.bonus)/a.months:0},xTD({mono:1,nf:F,h:'right',fill:bg}));r++;});
+  const totalRow=fyLast+1,legacyGross=leg.reduce((n,l)=>n+(l.gross||0),0);sh.put(totalRow,2,'Total',xTH('left'));
+  [[raw('_g'),4,'gross'],[colName(bonusIndex),5,'bonus'],[raw('_i'),6,'inHand']].forEach(([col,c,key])=>sh.put(totalRow,c,{f:`SUM(${MR(col)})${key==='gross'?`+SUM($D$${hFirst}:$D$${hEnd})`:''}`,v:fys.reduce((n,a)=>n+a[key],0)+(key==='gross'?legacyGross:0)},xTD({b:1,nf:F,h:'right',fill:XC.brassTint})));
+  xH3(sh,mH3,2,19,SAL_SECTIONS.month);
+  colKeys.forEach(k=>sh.put(mHead,C[k],headers.get(k),k.startsWith('_')?{...xTH('right'),fill:XC.calc}:xTH(k==='ym'?'left':'right')));sh.rowH[mHead]=30;
+  SAL_DESC_X.forEach(([k,h])=>sh.put(mHead,descCol(k),h,xTH()));['Custom add / mo','Custom deduct / mo','Custom CTC / yr'].forEach((h,i)=>sh.put(mHead,extraFirst+i,h,{...xTH('right'),fill:XC.calc}));
+  sh.put(mHead,removed,SAL_REMOVED_HEADER,xTH());SAL_KIND_X.forEach(([k,h])=>sh.put(mHead,kindCol(k),h,xTH()));sh.put(mHead,bonusIndex,'Bonus received (calculated)',{...xTH('right'),fill:XC.calc});sh.put(mHead,orderCol,SAL_ROW_ORDER_HEADER,xTH());
+  const input=(o={})=>xTD({mono:1,nf:F,h:'right',...o}),calcStyle=input({b:1,fill:XC.brassTint});
   const formulaValues=b=>{
-    const term=(k,kind,annual=false)=>{
-      const ix=SAL_KIND_X.findIndex(([key])=>key===k),newIx=SAL_NEW_X.findIndex(([key])=>key===k),raw=colName(newIx>=0?newFirst+newIx:2+SAL_X.findIndex(([key])=>key===k))+b,t=colName(treatmentFirst+ix)+b;
-      const monthly=SAL_ANN_ONE[k]?`N(${raw})/12`:`N(${raw})`;
-      const value=annual?(SAL_ANN_ONE[k]||k==='incentive'?`N(${raw})`:`N(${raw})*12`):monthly;
-      return `IF(IF(${t}="","${SAL_KIND_DEFAULTS[k]}",${t})="${kind}",${value},0)`;
-    };
+    const term=(k,kind,annual=false)=>{const a=raw(k)+b,t=colName(kindCol(k))+b,monthly=SAL_ANN_ONE[k]?`N(${a})/12`:`N(${a})`,value=annual?(SAL_ANN_ONE[k]||k==='incentive'?`N(${a})`:`N(${a})*12`):monthly;return `IF(IF(${t}="","${SAL_KIND_DEFAULTS[k]}",${t})="${kind}",${value},0)`;};
     const sum=(kind,skip=[],annual=false)=>SAL_KIND_X.filter(([k])=>!skip.includes(k)).map(([k])=>term(k,kind,annual)).join('+');
-    const bonus=term('incentive','Add'),base=sum('Add',['incentive','internet'])+`+N(${extraCols[0]}${b})`;
-    const gross=sum('Add')+`+N(${extraCols[0]}${b})`;
-    const hand=`K${b}-(${sum('Deduct')})-N(${extraCols[1]}${b})`;
-    const revHand=`${base}-(${sum('Deduct',['incentive'])})-N(${extraCols[1]}${b})`;
-    const grossComp=`(${base}+${term('employerPf','CTC only')})*12`, totalComp=`${grossComp}+${term('incentiveP','CTC only',true)}`;
-    const ctc=`(${base})*12+${sum('CTC only',[],true)}+N(${extraCols[2]}${b})`;
-    return {bonus,gross,hand,revHand,ctc,grossComp,totalComp};
+    const base=sum('Add',['incentive','internet'])+`+N(${colName(extraFirst)}${b})`,deduct=`N(${colName(extraFirst+1)}${b})`,grossComp=`(${base}+${term('employerPf','CTC only')})*12`;
+    return {_g:sum('Add')+`+N(${colName(extraFirst)}${b})`,_i:`${raw('_g')}${b}-(${sum('Deduct')})-${deduct}`,_f:`${base}-(${sum('Deduct',['incentive'])})-${deduct}`,_c:`(${base})*12+${sum('CTC only',[],true)}+N(${colName(extraFirst+2)}${b})`,_annualGross:grossComp,_annualTotal:`${grossComp}+${term('incentiveP','CTC only',true)}`,bonus:term('incentive','Add')};
   };
-  const putExtraTotals=(b,m)=>['Add','Deduct','CTC only'].forEach((kind,i)=>sh.put(b,extraFirst+i,{f:`IF($B${b}="","",${xSalExtraFormula(b,kind,i<2)})`,v:m?salExtraAnnual(m,kind)/(i<2?12:1):''},xTD({mono:1,nf:F,h:'right',fill:XC.calc})));
-  list.forEach(m => { const b = rowOf[m.ym], fml=formulaValues(b);
-    sh.put(b,2,xDate(m.ym + '-01'),xTD({b:1,nf:'mmm yyyy',h:'left'}));
-    [m.basic,m.hra,m.conAll,m.medAll,m.spAll,m.advStat,m.internet].forEach((v, i) => sh.put(b,3+i,v,xTD({mono:1,nf:F,h:'right'})));
-    sh.put(b,10,m.incentive,xTD({mono:1,nf:F,h:'right',color:m.incentive > 0 ? XC.brassDark : XC.muted,b:m.incentive > 0}));
-    sh.put(b,11,{f:fml.gross, v:sGross(m)},xTD({mono:1,nf:F,h:'right',b:1}));
-    sh.put(b,12,m.pf,xTD({mono:1,nf:F,h:'right',color:XC.cool})); sh.put(b,13,m.proTax,xTD({mono:1,nf:F,h:'right',color:XC.cool}));
-    sh.put(b,14,{f:fml.hand, v:sInHand(m)},xTD({mono:1,nf:F,h:'right',b:1,color:XC.green}));
-    sh.put(b,15,m.incentiveP || 0,xTD({mono:1,nf:F,h:'right'})); sh.put(b,16,m.medIns || 0,xTD({mono:1,nf:F,h:'right'})); sh.put(b,17,m.gratuity || 0,xTD({mono:1,nf:F,h:'right'}));
-    sh.put(b,18,{f:fml.revHand, v:sInHandRev(m)},xTD({mono:1,nf:F,h:'right',b:1,color:XC.green}));
-    sh.put(b,19,{f:fml.ctc, v:sCtc(m)},xTD({mono:1,nf:F,h:'right',b:1}));
-    SAL_NEW_X.forEach(([k],i)=>sh.put(b,newFirst+i,salMonthlyValue(m,k),xTD({mono:1,nf:F,h:'right'})));
-    sh.put(b,grossCompCol,{f:fml.grossComp,v:sAnnualGrossComp(m)},xTD({mono:1,nf:F,h:'right',fill:XC.calc}));
-    sh.put(b,totalCompCol,{f:fml.totalComp,v:sAnnualTotalComp(m)},xTD({mono:1,nf:F,h:'right',fill:XC.calc}));sh.put(b,orderCol,salCleanRowOrder(m.salaryRowOrder,salCleanExtras(m.extraSalaryRows).length).join(', '),xTD());
-    const labels=salCleanDescriptions(m.descriptions);
-    SAL_DESC_X.forEach(([k],i)=>sh.put(b,20+i,labels[k]||'',xTD()));putExtraTotals(b,m);sh.put(b,extraFirst+3,salRemovedKeys(m.removedSalaryRows,m).join(', '),xTD());putTreatments(b,m);sh.put(b,bonusIndex,{f:fml.bonus,v:sBonus(m)},xTD({mono:1,nf:F,h:'right',fill:XC.calc}));
-  });
-  // empty rows below, already formatted: type a month's date in column B and the pay columns copy the row above (just overwrite what changed)
-  const lastRow = mFirst + list.length - 1, input = (v, o) => xTD({mono:1,nf:F,h:'right',...o});
-  const salEnd = lastRow + 1200;   // 1,200 ready months = 100 years; more than that would only make the file heavy
-  for (let b = lastRow + 1; b <= salEnd; b++){ const p = b - 1, fml=formulaValues(b), carry = c => ({f:`IF($B${b}="","",${c}${p})`, v:''});
-    sh.put(b,2,'',xTD({b:1,nf:'mmm yyyy',h:'left'}));
-    [3,4,5,6,7,8,9].forEach(c => sh.put(b,c,carry(String.fromCharCode(64+c)),input()));
-    sh.put(b,10,'',input());
-    sh.put(b,11,{f:`IF($B${b}="","",${fml.gross})`, v:''},input({b:1}));
-    sh.put(b,12,carry('L'),input({color:XC.cool})); sh.put(b,13,carry('M'),input({color:XC.cool}));
-    sh.put(b,14,{f:`IF($B${b}="","",${fml.hand})`, v:''},input({b:1,color:XC.green}));
-    sh.put(b,15,carry('O'),input()); sh.put(b,16,carry('P'),input()); sh.put(b,17,carry('Q'),input());
-    sh.put(b,18,{f:`IF($B${b}="","",${fml.revHand})`, v:''},input({b:1,color:XC.green}));
-    sh.put(b,19,{f:`IF($B${b}="","",${fml.ctc})`, v:''},input({b:1}));putExtraTotals(b,null);putTreatments(b,null);sh.put(b,bonusIndex,{f:`IF($B${b}="","",${fml.bonus})`,v:''},input({fill:XC.calc}));
-    SAL_NEW_X.forEach((_,i)=>sh.put(b,newFirst+i,carry(colName(newFirst+i)),input()));
-    sh.put(b,grossCompCol,{f:`IF($B${b}="","",${fml.grossComp})`,v:''},input({fill:XC.calc}));
-    sh.put(b,totalCompCol,{f:`IF($B${b}="","",${fml.totalComp})`,v:''},input({fill:XC.calc}));
+  const cashFns={_g:sGross,_i:sInHand,_f:sInHandRev,_c:sCtc,_annualGross:sAnnualGrossComp,_annualTotal:sAnnualTotalComp};
+  const readPay=(m,k)=>k==='employerPf'?salMonthlyValue(m,k):Number(m[k])||0;
+  for(let b=mFirst;b<=salEnd;b++){
+    const m=list[b-mFirst],fml=formulaValues(b),prior=b>mFirst,guard=f=>m?f:`IF($B${b}="","",${f})`;
+    colKeys.forEach(k=>{
+      const c=C[k];
+      if(k==='ym')sh.put(b,c,m?xDate(m.ym+'-01'):'',xTD({b:1,nf:'mmm yyyy',h:'left'}));
+      else if(k.startsWith('_'))sh.put(b,c,{f:guard(fml[k]),v:m?cashFns[k](m):''},calcStyle);
+      else{const v=m?readPay(m,k):k==='incentive'?'':{f:`IF($B${b}="","",${prior?`N(${raw(k)}${b-1})`:'0'})`,v:''};sh.put(b,c,v,input());}
+    });
+    const labels=salCleanDescriptions(m?.descriptions);SAL_DESC_X.forEach(([k])=>sh.put(b,descCol(k),labels[k]||'',xTD()));
+    ['Add','Deduct','CTC only'].forEach((kind,i)=>sh.put(b,extraFirst+i,{f:guard(extraFormula(b,kind,i<2)),v:m?salExtraAnnual(m,kind)/(i<2?12:1):''},calcStyle));
+    sh.put(b,removed,m?salRemovedKeys(m.removedSalaryRows,m).join(', '):'',xTD());
+    SAL_KIND_X.forEach(([k])=>{const c=kindCol(k),def=SAL_KIND_DEFAULTS[k],prev=`${colName(c)}${b-1}`;sh.put(b,c,m?salKind(m,k):{f:`IF($B${b}="","",${prior&&k!=='incentive'?`IF(${prev}="","${def}",${prev})`:`"${def}"`})`,v:''},xTD());});
+    sh.put(b,bonusIndex,{f:guard(fml.bonus),v:m?sBonus(m):''},calcStyle);sh.put(b,orderCol,m?salCleanRowOrder(m.salaryRowOrder,salCleanExtras(m.extraSalaryRows).length).join(', '):'',xTD());
   }
-  SAL_KIND_X.forEach(([,h],i)=>{const c=colName(treatmentFirst+i);sh.valid.push({ref:`${c}${mFirst}:${c}${salEnd}`,list:"Add,Deduct,CTC only"});});
-  sh.allowEdit(mFirst,salEnd,2,10);sh.allowEdit(mFirst,salEnd,12,13);sh.allowEdit(mFirst,salEnd,15,17);
-  sh.allowEdit(mFirst,salEnd,20,extraFirst-1);sh.allowEdit(mFirst,salEnd,extraFirst+3,bonusIndex-1);
-  sh.allowEdit(mFirst,salEnd,newFirst,newFirst+SAL_NEW_X.length-1);sh.allowEdit(mFirst,salEnd,orderCol,orderCol);
-  // Empty metadata cells need explicit unlocked styles in the prepared rows.
-  for(let b=lastRow+1;b<=salEnd;b++){for(let c=20;c<extraFirst;c++)sh.put(b,c,'',xTD());sh.put(b,extraFirst+3,'',xTD());sh.put(b,orderCol,'',xTD());}
-  sh.filter = `B${mHead}:${colName(orderCol)}${Math.max(mHead+1, salEnd)}`;
+  for(const k of colKeys.filter(k=>!k.startsWith('_')))sh.allowEdit(mFirst,salEnd,C[k],C[k]);
+  sh.allowEdit(mFirst,salEnd,descFirst,extraFirst-1);sh.allowEdit(mFirst,salEnd,removed,bonusIndex-1);sh.allowEdit(mFirst,salEnd,orderCol,orderCol);
+  SAL_KIND_X.forEach(([k])=>{const c=colName(kindCol(k));sh.valid.push({ref:`${c}${mFirst}:${c}${salEnd}`,list:'Add,Deduct,CTC only'});});
+  sh.filter=`B${mHead}:${colName(orderCol)}${salEnd}`;
+
+  xH3(sh,eTitle,2,7,SAL_SECTIONS.extra);SAL_EXTRA_HEADER.forEach((h,i)=>sh.put(eHead,2+i,h,xTH(i>=4?'right':'left')));
+  for(let b=eFirst;b<=eEnd;b++){const m=extras[b-eFirst];sh.put(b,2,m?.scope||'',xTD());sh.put(b,3,m?xDate(m.ym+'-01'):'',xTD({nf:'mmm yyyy'}));sh.put(b,4,m?.description||'',xTD());sh.put(b,5,m?.kind||'',xTD());sh.put(b,6,m?m.annual:'',input());sh.put(b,7,{f:`IF(F${b}="","",F${b}/12)`,v:m?m.annual/12:''},calcStyle);}
+  sh.allowEdit(eFirst,eEnd,2,6);sh.valid.push({ref:`B${eFirst}:B${eEnd}`,list:'Month,Revision'},{ref:`E${eFirst}:E${eEnd}`,list:'Add,Deduct,CTC only'});
+  xH3(sh,hTitle,2,7,SAL_SECTIONS.history);['FY','Company','Gross','HRA','PF','Pro tax'].forEach((h,i)=>sh.put(hHead,2+i,h,xTH(i>1?'right':'left')));
+  for(let b=hFirst;b<=hEnd;b++){const m=leg[b-hFirst];sh.put(b,2,m?.fy||'',xTD({b:1}));sh.put(b,3,m?.company||'',xTD());['gross','hra','pf','proTax'].forEach((k,i)=>sh.put(b,4+i,m?m[k]||0:'',input()));}sh.allowEdit(hFirst,hEnd,2,7);
+  xH3(sh,rTitle,2,19,SAL_SECTIONS.revision);sh.put(rHead,C.ym,'Revision month',xTH());REV_X.forEach(([k,h])=>sh.put(rHead,C[k],h,xTH('right')));REV_DESC_X.forEach(([k,h])=>sh.put(rHead,descCol(k),h,xTH()));sh.put(rHead,removed,SAL_REMOVED_HEADER,xTH());REV_KIND_X.forEach(([k,h])=>sh.put(rHead,kindCol(k),h,xTH()));sh.put(rHead,orderCol,SAL_ROW_ORDER_HEADER,xTH());sh.rowH[rHead]=30;
+  for(let b=rFirst;b<=rEnd;b++){const m=stored[b-rFirst],labels=salCleanDescriptions(m?.descriptions);sh.put(b,C.ym,m?xDate(m.ym+'-01'):'',xTD({b:1,nf:'mmm yyyy'}));REV_X.forEach(([k])=>sh.put(b,C[k],m?readPay(m,k):'',input()));REV_DESC_X.forEach(([k])=>sh.put(b,descCol(k),labels[k]||'',xTD()));sh.put(b,removed,m?salRemovedKeys(m.removedSalaryRows,m,false).join(', '):'',xTD());REV_KIND_X.forEach(([k])=>sh.put(b,kindCol(k),m?salKind(m,k):'',xTD()));sh.put(b,orderCol,m?salCleanRowOrder(m.salaryRowOrder,salCleanExtras(m.extraSalaryRows).length,false).join(', '):'',xTD());}
+  sh.allowEdit(rFirst,rEnd,C.ym,C.ym);REV_X.forEach(([k])=>sh.allowEdit(rFirst,rEnd,C[k],C[k]));REV_DESC_X.forEach(([k])=>sh.allowEdit(rFirst,rEnd,descCol(k),descCol(k)));sh.allowEdit(rFirst,rEnd,removed,removed);sh.allowEdit(rFirst,rEnd,orderCol,orderCol);REV_KIND_X.forEach(([k])=>{const c=kindCol(k);sh.allowEdit(rFirst,rEnd,c,c);sh.valid.push({ref:`${colName(c)}${rFirst}:${colName(c)}${rEnd}`,list:'Add,Deduct,CTC only'});});
   return sh;
 }
 
@@ -3849,19 +3789,20 @@ function xSet(sb){
   xHead(sh, 'Settings', `Profile · budget & categories · exported ${niceDate(today())}`, 10);
   xH3(sh, 4, 2, 10, 'How to use this workbook');
   [ 'Edit input cells, save, then Settings → Import from Excel. Review validation and balance preview. Export JSON for a complete backup.',
-    'Transactions: add rows below entries; Cashflow Given is negative, Received positive. Always select direction and Person. Direction controls the sign on import.',
-    'Salary: edit monthly pay in Salary, and custom components, stored revisions and earlier-year totals in Salary Details. Keep headers and row metadata.',
+    'Transactions: add rows below entries; Cashflow Given is negative, Received positive. Select direction and Person only for Cashflow. Clear both fields if changing to another Type. Direction controls the sign on import.',
+    'Salary: all inputs are in Salary. Use the section links for custom components, earlier-year totals and revisions. Unhide technical columns only when needed; keep headers and metadata.',
     'Formulas are hidden by default; calculated cells recalculate. Input cells and prepared empty rows are editable. Review → Unprotect Sheet enables structural edits (no password).',
-    'Dashboard/Budget period selectors are for Excel display only. Calculated totals are ignored when importing.' ]
+    'Choose Year in Settings (including future years); Dashboard follows it, and successful import applies the selected period in the app. Calculated totals are ignored on import.' ]
     .forEach((t,i)=>{sh.put(5+i,2,t,{font:{sz:10,color:XC.text},wrap:true,v:'center',indent:1});sh.merge(5+i,2,5+i,10);sh.rowH[5+i]=34;});
   xH3(sh, 11, 2, 4, 'Profile');
   [['Name', S.settings.name || '', null], ['Currency symbol', S.settings.currency || '₹', null], ['Monthly income target', S.settings.incomeTarget || 0, F]].forEach(([l, v, nf], i) => {
     sh.put(12+i, 2, l, xTD({b:1})); sh.put(12+i, 3, v, {...xInput({sz:10, nf}), h:'left'}); sh.put(12+i, 4, '', xTD()); sh.merge(12+i, 3, 12+i, 4); });
-  xH3(sh, 11, 6, 8, 'Budget month');
+  xH3(sh, 11, 6, 8, 'Dashboard & budget period');
   sh.put(12,6,'YEAR',{font:{sz:9,b:1,color:XC.cool}, v:'center', indent:1}); sh.put(12,7,Y,xInput({nf:'0'}));
   sh.put(13,6,'MONTH',{font:{sz:9,b:1,color:XC.cool}, v:'center', indent:1}); sh.put(13,7,MONTHS[M-1],{...xInput({}), h:'center'});
-  sh.valid.push({ref:'G12', list:xYearList(), warn:'That year is not in the list. Use it anyway?'}, {ref:'G13', list:MONTHS.join(',')});
-  sh.put(12,8,'◂ pick from the',{font:{sz:9,i:1,color:XC.muted}, v:'center'}); sh.put(13,8,'dropdowns',{font:{sz:9,i:1,color:XC.muted}, v:'center'});
+  const yearChoices=xYearList();sh.hidden.add(12);sh.put(1,12,'Year choices',xTH());yearChoices.forEach((year,i)=>sh.put(i+2,12,year,xTD({nf:'0'})));
+  sh.valid.push({ref:'G12',f:`$L$2:$L$${yearChoices.length+1}`,warn:'Choose an available year or type a valid whole year (1900–9998).'}, {ref:'G13', list:MONTHS.join(',')});
+  sh.put(12,8,'◂ Dashboard year',{font:{sz:9,i:1,color:XC.muted}, v:'center'}); sh.put(13,8,'◂ Budget month',{font:{sz:9,i:1,color:XC.muted}, v:'center'});
 
   // ---- one table: category, type, budget (you edit) + spent / left / used / status for the chosen month (formulas)
   const inM = S.transactions.filter(t => t.type === 'Expense' && yr(t) === Y && mo(t) === M), SP = 500, nRows = cl.length + SP, last = SET_CAT_FIRST + nRows - 1;
@@ -3915,7 +3856,7 @@ function buildXlsx(templateMode=false){
   try {
     if (template){ S = sampleLedger(); ui.year = 2026; ui.month = 1; }   // Dashboard year and Budget month point at the sample data
     const sb = new StyleBook();
-    const sheets = [xDash(sb), xTx(sb, template), xCf(sb, template), xSal(sb, template), xSet(sb), xSalaryDetails(sb,template)];
+    const sheets = [xDash(sb), xTx(sb, template), xCf(sb, template), xSal(sb, template), xSet(sb)];
     sheets.forEach(sh=>{sh.protect=true;}); // calculated formulas hidden; editable ranges unlocked, no password
     return packXlsx(sheets, sb, 0);
   } finally { S = realS; ui.year = realY; ui.month = realM; }
@@ -4316,16 +4257,17 @@ async function xReadBook(buf){
   return out;
 }
 const xNorm = s => String(s ?? '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
-function xTable(grid, need){      // finds the header row that has every required header; returns column positions
+function xTable(grid, need, bounds=null){      // finds the header row that has every required header; returns column positions
   if (!grid) return null;
-  for (const r of [...grid.keys()].sort((a, b) => a - b)){
+  for (const r of [...grid.keys()].sort((a,b)=>a-b)){
+    if(bounds&&(r<bounds.first||r>bounds.last))continue;
     const m = {}; for (const [c, v] of Object.entries(grid.get(r))) if (typeof v === 'string'){ const k = xNorm(v); if (!(k in m)) m[k] = +c; }
-    if (need.every(k => k in m)) return {row:r, cols:m, grid};
+    if (need.every(k => k in m)) return {row:r,cols:m,grid,lastRow:bounds?.last};
   }
   return null;
 }
 function xRows(tb, only, scanAll=false){          // data rows under a header; stops after 3 blank rows in a row; `only` limits which columns count as data
-  const out = [], cs = only ? only.map(k => tb.cols[k]).filter(c => c !== undefined) : Object.values(tb.cols), last = Math.max(...tb.grid.keys()); let blank = 0;
+  const out = [], cs = only ? only.map(k => tb.cols[k]).filter(c => c !== undefined) : Object.values(tb.cols), last = tb.lastRow??Math.max(...tb.grid.keys()); let blank = 0;
   for (let r = tb.row + 1; r <= last; r++){
     const row = tb.grid.get(r) || {};
     if (!cs.some(c => row[c] !== undefined)){ if (++blank > 3 && !scanAll) break; continue; } blank = 0;
@@ -4450,8 +4392,16 @@ function xParse(book){
     if(keys.some(k=>!valid.includes(k))){bad(sheet,x.r,'unknown removed standard component');return false;}
     r.removedSalaryRows=salRemovedKeys(valid,r,bonus);return true;
   };
-  const sal = book['salary'], monthKey = xNorm('Month');
-  const SL = xTable(sal, [monthKey, 'basic', 'hra', 'pro tax']);
+  const sal=book['salary'],monthKey=xNorm('Month'),sections={};
+  if(sal)for(const [r,row] of sal)for(const [key,label] of Object.entries(SAL_SECTIONS))if(xNorm(row[2])===xNorm(label))(sections[key]||=[]).push(r);
+  const consolidated=!!sal&&(sal.get(3)?.[2]===SAL_SINGLE_TAG||Object.keys(sections).length>0);
+  if(consolidated)for(const [key,label] of Object.entries(SAL_SECTIONS))if(sections[key]?.length!==1)bad('Salary',0,'missing or duplicate section: '+label);
+  const sectionTable=(key,need)=>{
+    if(sections[key]?.length!==1)return null;
+    const start=sections[key][0],last=Math.min(...Object.values(sections).flat().filter(r=>r>start),Math.max(...sal.keys())+1)-1;
+    return xTable(sal,need,{first:start+1,last});
+  };
+  const SL=consolidated?sectionTable('month',[monthKey,'basic','hra','pro tax']):xTable(sal,[monthKey,'basic','hra','pro tax']);
   if(sal&&!SL)bad('Salary',0,'required month-by-month column headers missing or renamed');
   if (SL){ const byYm = {},inputs=[...SAL_X,...SAL_NEW_X].filter(([k])=>k!=='ym'&&k[0]!=='_').map(([,h])=>xNorm(h));
     const descFields=[...SAL_DESC_X.map(([,h])=>xNorm(h)),removedCol,orderCol,...SAL_KIND_X.map(([,h])=>xNorm(h))];
@@ -4483,40 +4433,40 @@ function xParse(book){
       list.push({name,kind,budget,monthly:kind!=='Income'&&repeat==='yes',monthlyLast:'',...(day!==undefined?{monthlyDay:day}:{})});
     });
     out.categories=list;info.push(list.length+' categories'); }
-  const details=book[SAL_DETAILS_SHEET.toLowerCase()];
-  const LG = xTable(details||set, ['fy', 'company', 'gross']);
-  if(details&&!LG)bad(SAL_DETAILS_SHEET,0,'required earlier-year salary headers missing or renamed');
+  const details=book[SAL_DETAILS_SHEET.toLowerCase()],salarySource=consolidated?'Salary':details?SAL_DETAILS_SHEET:'Settings';
+  const LG=consolidated?sectionTable('history',['fy','company','gross']):xTable(details||set,['fy','company','gross']);
+  if((consolidated||details)&&!LG)bad(salarySource,0,'required earlier-year salary headers missing or renamed');
   if(LG){
     const fields=['gross','hra','pf','pro tax'],list=[];
     xRows(LG,['fy','company',...fields],true).forEach(x=>{
       const fy=xTxt(x.get('fy')), m=/^(\d{4})-(\d{2}|\d{4})$/.exec(fy);
-      if(!m||Number(m[2])!==(m[2].length===2?(Number(m[1])+1)%100:Number(m[1])+1)||x.cellError('fy')||x.cellError('company')){bad((details?'Salary Details / Earlier years':'Settings / Earlier years'),x.r,'invalid financial year (expected YYYY-YY) or cell error');return;}
-      const invalid=invalidField(x,fields);if(invalid){bad((details?'Salary Details / Earlier years':'Settings / Earlier years'),x.r,'invalid or uncalculated '+invalid+' cell');return;}
+      if(!m||Number(m[2])!==(m[2].length===2?(Number(m[1])+1)%100:Number(m[1])+1)||x.cellError('fy')||x.cellError('company')){bad(salarySource+' / Earlier years',x.r,'invalid financial year (expected YYYY-YY) or cell error');return;}
+      const invalid=invalidField(x,fields);if(invalid){bad(salarySource+' / Earlier years',x.r,'invalid or uncalculated '+invalid+' cell');return;}
       list.push({fy:m[1]+'-'+String(Number(m[1])+1).slice(2),company:xTxt(x.get('company')),gross:xNum(x.get('gross')),hra:xNum(x.get('hra')),pf:xNum(x.get('pf')),proTax:xNum(x.get('pro tax'))});
     });out.salaryLegacy=list;info.push(list.length+' earlier-year salary totals');
   }
-  const RVT = xTable(details||set, [xNorm('Revision month'), xNorm('Rev Basic'), xNorm('Rev PF')]);
-  if(details&&!RVT)bad(SAL_DETAILS_SHEET,0,'required stored revision headers missing or renamed');
+  const RVT=consolidated?sectionTable('revision',['revision month','rev basic','rev pf']):xTable(details||set,['revision month','rev basic','rev pf']);
+  if((consolidated||details)&&!RVT)bad(salarySource,0,'required stored revision headers missing or renamed');
   if (RVT){ const seen = {},mk=xNorm('Revision month'),fields=REV_X.map(([,h])=>xNorm(h));
     const descFields=[...REV_DESC_X.map(([,h])=>xNorm(h)),removedCol,orderCol,...REV_KIND_X.map(([,h])=>xNorm(h))];
     xRows(RVT,[mk,...fields,...descFields],true).forEach(x=>{
-      const ym=xYm(x.get(mk));if(!ym||x.cellError(mk)){bad((details?'Salary Details / Salary revisions':'Settings / Salary revisions'),x.r,'missing or invalid revision month');return;}
-      if(seen[ym]){bad((details?'Salary Details / Salary revisions':'Settings / Salary revisions'),x.r,'duplicate revision month '+ym);return;}
-      const invalid=invalidField(x,fields);if(invalid){bad((details?'Salary Details / Salary revisions':'Settings / Salary revisions'),x.r,'invalid or uncalculated '+invalid+' cell');return;}
+      const ym=xYm(x.get(mk));if(!ym||x.cellError(mk)){bad(salarySource+' / Salary revisions',x.r,'missing or invalid revision month');return;}
+      if(seen[ym]){bad(salarySource+' / Salary revisions',x.r,'duplicate revision month '+ym);return;}
+      const invalid=invalidField(x,fields);if(invalid){bad(salarySource+' / Salary revisions',x.r,'invalid or uncalculated '+invalid+' cell');return;}
       const rec={ym,incentive:0};REV_X.forEach(([k,h])=>{if(!['employerPf','otherDeduct'].includes(k)||xNorm(h) in RVT.cols)rec[k]=xNum(x.get(xNorm(h)));});
-      const labels=readSalLabels(x,RVT,REV_DESC_X,(details?'Salary Details / Salary revisions':'Settings / Salary revisions')); if(labels===null)return; if(labels!==undefined)rec.descriptions=labels;if(!readRemoved(x,RVT,rec,(details?'Salary Details / Salary revisions':'Settings / Salary revisions'),false)||!readRowOrder(x,RVT,rec,(details?'Salary Details / Salary revisions':'Settings / Salary revisions'),false))return;const treatments=readSalTreatments(x,RVT,REV_KIND_X,(details?'Salary Details / Salary revisions':'Settings / Salary revisions'));if(treatments===null)return;if(treatments!==undefined)rec.salaryTreatments=treatments;seen[ym]=rec;
+      const labels=readSalLabels(x,RVT,REV_DESC_X,salarySource+' / Salary revisions'); if(labels===null)return; if(labels!==undefined)rec.descriptions=labels;if(!readRemoved(x,RVT,rec,salarySource+' / Salary revisions',false)||!readRowOrder(x,RVT,rec,salarySource+' / Salary revisions',false))return;const treatments=readSalTreatments(x,RVT,REV_KIND_X,salarySource+' / Salary revisions');if(treatments===null)return;if(treatments!==undefined)rec.salaryTreatments=treatments;seen[ym]=rec;
     });
     out.salRevs=Object.values(seen).sort((a,b)=>a.ym.localeCompare(b.ym));info.push(out.salRevs.length+' salary revision'+(out.salRevs.length===1?'':'s')); }
-  const extraSheet=details||book[SAL_EXTRA_SHEET.toLowerCase()], extraFields=SAL_EXTRA_HEADER.slice(0,5).map(xNorm);
+  const extraSheet=consolidated?sal:details||book[SAL_EXTRA_SHEET.toLowerCase()],extraFields=SAL_EXTRA_HEADER.slice(0,5).map(xNorm),extraSource=consolidated?'Salary':details?SAL_DETAILS_SHEET:SAL_EXTRA_SHEET;
   if(extraSheet){
-    const ET=xTable(extraSheet,extraFields);
-    if(!ET)bad(details?SAL_DETAILS_SHEET:SAL_EXTRA_SHEET,0,'required custom salary column headers missing or renamed');
+    const ET=consolidated?sectionTable('extra',extraFields):xTable(extraSheet,extraFields);
+    if(!ET)bad(extraSource,0,'required custom salary column headers missing or renamed');
     else{
       const groups={Month:new Map(),Revision:new Map()}, source={Month:out.salary??S.salary,Revision:out.salRevs??(S.salRevs||[])};
       xRows(ET,extraFields,true).forEach(x=>{
         const scope={month:'Month',revision:'Revision'}[xNorm(x.get('record'))],ym=xYm(x.get('effective month')),description=x.get('description'),kind={add:'Add',deduct:'Deduct','ctc only':'CTC only'}[xNorm(x.get('treatment'))],annual=strictLedgerNumber(x.get('annualized'));
-        if(extraFields.some(k=>x.cellError(k))||!['Month','Revision'].includes(scope)||!ym||typeof description!=='string'||!description.trim()||description.trim().length>120||!['Add','Deduct','CTC only'].includes(kind)||annual===null||annual<0){bad(details?SAL_DETAILS_SHEET:SAL_EXTRA_SHEET,x.r,'invalid record, month, description, treatment or annualized amount');return;}
-        if(!source[scope].some(r=>r.ym===ym)){bad(details?SAL_DETAILS_SHEET:SAL_EXTRA_SHEET,x.r,'no matching '+scope.toLowerCase()+' for '+ym);return;}
+        if(extraFields.some(k=>x.cellError(k))||!['Month','Revision'].includes(scope)||!ym||typeof description!=='string'||!description.trim()||description.trim().length>120||!['Add','Deduct','CTC only'].includes(kind)||annual===null||annual<0){bad(extraSource,x.r,'invalid record, month, description, treatment or annualized amount');return;}
+        if(!source[scope].some(r=>r.ym===ym)){bad(extraSource,x.r,'no matching '+scope.toLowerCase()+' for '+ym);return;}
         const rows=groups[scope].get(ym)||[];rows.push({description:description.trim(),kind,annual});groups[scope].set(ym,rows);
       });
       // With the complete parent table, an empty custom sheet means those extra rows were deleted.
@@ -4531,7 +4481,13 @@ function xParse(book){
   if(out.salRevs)for(const rec of out.salRevs){
     const prior=(S.salRevs||[]).find(x=>x.ym===rec.ym);
     const pay={...SAL_BLANK,...rec,extraSalaryRows:rec.extraSalaryRows??prior?.extraSalaryRows??[],salaryTreatments:rec.salaryTreatments??prior?.salaryTreatments??{}};
-    if(!(sFixed(pay)>0))bad((details?'Salary Details / Salary revisions':'Settings / Salary revisions'),0,'revision '+rec.ym+' requires at least one positive recurring salary earning');
+    if(!(sFixed(pay)>0))bad(salarySource+' / Salary revisions',0,'revision '+rec.ym+' requires at least one positive recurring salary earning');
+  }
+  if(set&&xNorm(set.get(11)?.[6])===xNorm('Dashboard & budget period')){
+    const y=set.get(12)?.[7],m=set.get(13)?.[7],month=MONTHS.findIndex(v=>xNorm(v)===xNorm(m))+1;
+    if(!selectableYear(y)||set.errors?.has('12:7'))bad('Settings',12,'choose a valid whole year (1900–9998)');
+    else if(month<1||set.errors?.has('13:7'))bad('Settings',13,'choose a valid budget month');
+    else out.period={year:+y,month};
   }
   if(set){const prof={};
     for(const [r,row] of set){const lab=xNorm(row[2]);if(!['name','currency symbol','monthly income target'].includes(lab)||lab in prof)continue;
@@ -4770,7 +4726,7 @@ async function restoreFile(f){
       if(!confirm(msg))return;
       let note='';
       if(!commitProtectedImport(next,()=>{recurSweep();if(pack){const dr=xTrimPack(pack);xKeepExtra(pack);note=' · '+pack.sheets.length+' extra sheet(s) kept'+(dr?' (large pictures skipped)':'');}}))return;
-      ui.salFy=null;ui.sel={};render();toast('Imported from Excel · recovery backup saved'+note);
+      if(out.period){ui.year=out.period.year;ui.month=out.period.month;}ui.salFy=null;ui.sel={};render();toast('Imported from Excel · recovery backup saved'+note);
     };
     return withLedgerWrite(apply);
   }catch(e){console.error(e);toast('That file is not a valid export');}
