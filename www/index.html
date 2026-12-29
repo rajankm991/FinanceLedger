@@ -3083,13 +3083,9 @@ function catPick(el){
 const catListKind=()=>catTxKind(ui.customReturn?.form?.type||$('f_type')?.value);
 function catListForm(){
   const kind=catListKind(),arr=S.categories.filter(c=>catAllows(c,kind)&&c.name!==CF_NAME).sort((a,b)=>a.name.localeCompare(b.name));
-  sheet('Manage categories', `<p class="note" style="margin-top:0">Choose a category scope. Existing entries are kept if a category is removed.</p>${arr.map(c=>`<div class="rowline" style="padding:6px 0;border-bottom:1px solid var(--card-line);align-items:center"><span>${esc(c.name)}${c.kind!==kind?' <small class="m">· '+esc(c.kind)+'</small>':''}</span><button type="button" class="loadbtn light" data-name="${esc(c.name)}" onclick="catQuickManage(this.dataset.name)">Manage</button></div>`).join('')||'<p class="note">The list is empty.</p>'}<label>New category</label><input id="cat_list_new" placeholder="New category" oninput="catListAction(this)"><label>Available for</label><select id="cat_list_kind">${catKindOptions(kind)}</select>`, '<button id="cat_list_done" class="loadbtn" onclick="catListDone()">Done</button>',sheetDraftKey('tx',ui.customReturn?.id||ui.txEditId||0));
+  sheet('Edit Category list', `<p class="note" style="margin-top:0">Both makes a category available for Income and Expense. Existing entries keep their category if it is deleted.</p>${arr.map(c=>`<div class="rowline" style="padding:6px 0;border-bottom:1px solid var(--card-line);align-items:center"><span>${esc(c.name)}${c.kind!==kind?' <small class="m">· '+esc(c.kind)+'</small>':''}</span><span style="display:flex;gap:5px"><button type="button" class="loadbtn light" data-name="${esc(c.name)}" onclick="catQuickManage(this.dataset.name)">✎ Edit</button><button type="button" class="loadbtn danger" data-name="${esc(c.name)}" onclick="catQuickDel(this.dataset.name)">✕ Delete</button></span></div>`).join('')||'<p class="note">The list is empty.</p>'}<label>Add a choice</label><input id="cat_list_new" placeholder="New category"><label>Available for</label><select id="cat_list_kind">${catKindOptions(kind)}</select><div style="margin-top:10px"><button type="button" class="loadbtn" onclick="catQuickAdd()">Add</button></div>`, '<button id="cat_list_done" class="loadbtn" onclick="catListDone()">Done</button>',sheetDraftKey('tx',ui.customReturn?.id||ui.txEditId||0));
 }
-function catListAction(input){
-  const b=$('cat_list_done');if(!b)return;
-  const adding=!!input.value.trim();b.textContent=adding?'Add & done':'Done';b.setAttribute('onclick',adding?'catQuickAdd(true)':'catListDone()');
-}
-function catQuickAdd(close=false){
+function catQuickAdd(){
   const n=val('cat_list_new').trim();if(!n)return toast('Enter a category first');
   if(n.toLowerCase()===CF_NAME.toLowerCase()||n.startsWith('__'))return toast('That category name is reserved');
   const kind=$('cat_list_kind')?.value||catListKind();if(!CAT_KINDS.includes(kind))return toast('Pick a valid category type');
@@ -3102,7 +3098,7 @@ function catQuickAdd(close=false){
   if(!save())return;
   const chosen=existing||S.categories.find(c=>c.name===n);
   if(ui.customReturn?.form&&catAllows(chosen,catListKind()))ui.customReturn.form.category=chosen.name;
-  if(close)catListDone();else catListForm();
+  catListForm();
 }
 function catQuickManage(name){
   const c=S.categories.find(x=>x.name===name&&catAllows(x,catListKind()));if(!c)return;
