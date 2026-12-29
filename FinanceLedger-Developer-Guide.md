@@ -1,8 +1,8 @@
 # FinanceLedger — Developer Maintenance Guide
 
-**Baseline:** FinanceLedger-GitHub-Ready-Session-Draft-Recovery.zip  
-**Build:** local-ee573ab214c5  
-**Date:** 27 December 2026  
+**Baseline:** FinanceLedger-GitHub-Ready-Full-Audit.zip  
+**Build:** local-5a4607465433  
+**Date:** 28 December 2026  
 **Application ID:** `com.rkm.financeledger.app`
 
 This guide is for anyone maintaining or extending FinanceLedger. It explains what each source file does, why it exists, where to make changes, which related code must be updated, and how to test the result. Place this guide alongside the repository's README if desired; it is documentation, not a runtime dependency.
@@ -166,7 +166,7 @@ Desktop styling is intended for min-width 760 px with a fine hover pointer; touc
 
 The source of truth is `S.transactions`. `agg(list)` returns income, expense, investment, given, received, net Cashflow, net balance, savings rate and count.
 
-- Given is stored as positive transaction amount; Received as negative.
+- Internally in the app, Given is stored as positive transaction amount and Received as negative. Excel Transactions exports the cash movement convention instead (Given negative, Received positive). Import accepts both conventions and derives internal signs from direction.
 - Net Cashflow = Given − Received (received total here is displayed positive).
 - Balance = Income − Expense − Investment − Net Cashflow.
 - Savings rate = Balance ÷ Income when Income > 0, else zero.
@@ -223,7 +223,7 @@ Reference annexure acceptance example (approved calculation fixture): monthly Ad
 - Compact sizing: desktop salary edit sheet is at most 740 CSS px, table minimum 650 px, salary inputs and controls at least 34 px; mobile scrolls the salary table horizontally and keeps 44 px control heights, with 16 px input/select font on WebKit touch devices. Avoid reducing mobile touch heights or removing the swipe hint.
 - Annual summary or revisions: `salFY`, `vSalary`, `salRevForm`, `saveSalaryUpdate`, `salReapply`, `saveSalMonth`, `delSalRev`.
 - Styling: `fintech-salary-edit-table`, `fintech-custom-salary-rows`, `fintech-standard-salary-row-controls`.
-- Schema changes require **all** of: `SAL_BLANK`, sanitizer and migrations (`salMigrateAnnexure`, `salCleanExtras`, `salCleanRowOrder`, `salRemovedKeys`), row controls, formula helpers, `xSal`, `xSet`, `xSalaryExtras`, `xParse`, `xApply`, JSON/Drive roundtrip and help.
+- Schema changes require **all** of: `SAL_BLANK`, sanitizer and migrations (`salMigrateAnnexure`, `salCleanExtras`, `salCleanRowOrder`, `salRemovedKeys`), row controls, formula helpers, `xSal`, `xSet`, `xParse`, `xApply`, JSON/Drive roundtrip and help.
 
 Auto-posting is opt-in. `salSync` uses one Income/Salary transaction per eligible completed month from `S.salTxnFrom`, with `salYm`/`salAmt` linkage and `salTxnDone` to avoid re-adding deleted transactions. Respect manually edited amounts. Turning it off retains posted entries. Verify idempotence and no historical double-posting.
 
@@ -256,12 +256,12 @@ The workbook is built by `buildXlsx` / `makeXlsx` / `exportXlsx`, with `StyleBoo
 
 | Sheet | Writer | Data contract |
 |---|---|---|
-| Dashboard | `xDash` | Calculated summaries/charts. Import must not treat formulas/totals as authoritative transaction data. |
+| Dashboard | `xDash` | Editable report year (C3) sourced from transaction dates; calculated summaries/charts. Import must not treat report selectors/formulas/totals as authoritative transaction data. |
 | Transactions | `xTx` | Editable date, description, category, type, payment, notes, amount, Cashflow direction/person, expression. Derived chart or helper formula columns are not source data. |
 | Cashflow | `xCf` | Formula-based person balances from Transactions; retain legacy compatibility with older standalone data. |
-| Salary | `xSal` | Editable historical salary component inputs, metadata and formula outputs. |
-| Settings | `xSet` | Editable profile/categories/budget and revision-related data, descriptions and treatments; preserve workbook headers. |
-| FL Custom Salary Rows | `xSalaryExtras` | Record scope Month/Revision, effective month, description, treatment, annualized amount and derived monthly. |
+| Salary | `xSal` | Four bounded input sections: monthly pay, custom components, earlier-year totals and stored revisions; jump links, calculated summaries and hidden metadata. |
+| Settings | `xSet` | Editable profile, category/budget and recurrence settings, independent budget year/month selectors (G12/G13). |
+
 
 **Verify worksheet titles in the writer and header maps before renaming.** The importer uses normalized names and headers, not just fixed sheet order. The exported file's formulas, cached values, number formats, charts, validation dropdowns and current settings must agree. If changing an Excel column: update writer, formulas referencing that column, importer header recognition, validation/field mapping, template/sample rows and legacy header aliases. Test an actual exported XLSX opened, edited and reimported. Do not delete unknown user-added workbook sheets casually; `xCaptureExtra`, `xKeepExtra`, `xExtraBuild` preserve supported extras.
 
@@ -420,3 +420,353 @@ Verification: 215 existing functional regression checks and eight focused draft-
 The base salary editor remains capped at 740 CSS pixels. For desktop screens at least 800 CSS pixels wide with hover and a fine pointer, `fintech-salary-edit-table` now overrides the salary sheet maximum width to `min(1120px, calc(100% - 32px))`. It applies only to sheets containing the salary edit table: salary revisions, Add a month and editing an existing month. The width is viewport-aware; the compact treatment selector, fonts, row actions and mobile scroll/touch behaviour are unchanged. Other dialogs retain their original width. No arithmetic, salary data, Excel, draft recovery or Android code has changed.
 
 Changed files: `www/index.html`, `www/sw.js` (generated cache stamp), `README.md`. All 34 project files remain in the ZIP. Static project validation and ZIP integrity passed. The regression suite returned 214 passes and one expected exact-CSS comparison mismatch for the intentional desktop width rule; a revised scoped comparison passed, verifying that all remaining salary CSS and 44px mobile touch targets are unchanged. Eight draft-recovery and six service-worker checks passed. Live desktop and mobile rendering could not be verified because the local Chromium executable is unavailable. Visually check all three salary forms on desktop and mobile after deployment.
+
+## 17. Previous charts and Excel synchronization — 28 December 2026 (historical)
+
+### Changed source files
+
+- `www/index.html`: shared dashboard graph viewBox and max width; Excel Cashflow sign convention/sums, synchronized monthly and annual chart series, grouped salary details, input protection and formula visibility, related import/header logic, and in-app usage guide.
+- `www/sw.js`: regenerated cache stamp matching the HTML. The existing GitHub workflows automatically keep the build stamps in sync.
+- `README.md`: updated guide for the six-sheet workbook.
+
+No added/removed runtime files (34 total). The app's stored ledger format, financial formulas `agg`, salary arithmetic, PIN/biometric protection, session drafts, JSON/Drive synchronization, native Android source, signing and package ID remain unchanged.
+
+### Desktop graphs
+
+Both web financial trend charts share the same SVG geometry, three bars (income, expense, investment) and balance line. The desktop maximum chart width is 960 px; the viewBox is 960 × 210 at wide viewports and 760 × 210 on smaller desktop viewports, with mobile width categories preserved. The SVG remains proportionally scaled, centered, and responsive; tooltip coordinates follow the same viewBox. The Excel monthly trend chart now has the same three-bar/one-line series as the annual chart.
+
+### Excel layout and compatibility
+
+The previous release had six built-in tabs: Dashboard, Transactions, Cashflow, Salary, Settings and Salary Details. Superseded by section 18. The separate FL Custom Salary Rows tab is no longer generated. Salary monthly pay and FY/revision summary stay in Salary; Salary Details holds three tables: custom components (B:G), earlier-year totals (I:N) and stored revisions (P onwards, including future revisions). Settings retains profile, budget and categories with Repeat monthly and Repeat day adjacent. Custom component amounts are editable through Annualized; Monthly is calculated. Keep headers, treatments, row-order and removed-row metadata intact. Deleting custom input rows in a complete details table clears those components on import.
+
+For old files, `xParse` recognizes earlier-year/revision inputs on Settings and the legacy FL Custom Salary Rows sheet. New files prefer the consolidated sheet; missing required headers block import. `X_OWN` recognizes both current and legacy names, preventing old app-owned sheets from being accidentally republished as user-added tabs. Other user-added worksheets are preserved; external formulas in them that refer to the moved old salary columns or retired tab may need to be updated manually.
+
+### Cashflow sign contract
+
+Excel Amount is negative for Given and positive for Received (including two decimal places). The app keeps its established internal convention; direction and Person are authoritative on import, which normalizes the sign and keeps matched calculator expressions. `xCashflowSum` calculates absolute magnitudes separately by direction and type, so both old/new sign conventions and edits remain consistent. Dashboard, Transactions, person balances and monthly/yearly calculations use Given − Received as lending net, and Income − Expense − Investment − lending net as balance. Person helpers cover all 20,000 prepared transaction rows. Source arithmetic in the web app is unchanged.
+
+### Formula visibility and editing
+
+Generated app sheets have password-free worksheet protection. Formula styles have the hidden flag and derived cells are locked; input cells/selectors/prepared blank rows are unlocked, including salary carry-forward inputs that can be overwritten. Excel calculation is automatic; report formulas remain live. Use Review → Unprotect Sheet (no password) for structural changes. This prevents ordinary formula viewing/editing but is not a security mechanism; unprotecting or inspecting XML exposes formulas. User-added worksheets are not altered to hide their formulas. Dashboard, Cashflow and calculated salary totals are derived reports; import uses inputs rather than formula caches. After importing, re-export to rebuild all summary periods/categories and chart ranges. Excel and web are synchronized through explicit import/export, not a continuous live link.
+
+### Verification (isolated sample data)
+
+- 215 regression tests passed; updated three exact-code snapshots to allow the intentional Excel parser change while requiring unrelated financial, security, and handler code to remain unchanged.
+- 11 targeted chart/workbook/protection/sign/salary/edited-file round-trip checks passed.
+- 8 session draft checks and 6 service-worker checks passed.
+- Actual previous-release XLSX imported successfully with the legacy signs, Settings salary data and old custom-row sheet.
+- A real edited XLSX was forced to recalculate in LibreOffice after clearing its formula caches, then read and reimported. All 30 compared figures matched the web app/re-export and no Excel formula error cells were found. In the synthetic test, Given ₹12,000.25, Received ₹6,500.50, lending net ₹5,499.75, balance ₹36,000.25; edited salary monthly gross ₹55,423, in-hand ₹52,123 and annual CTC ₹784,159. The updated salary revision, custom amounts and historical gross survived import and recovery backup creation.
+- Source syntax, build cache/manifest, public-source verification and ZIP integrity passed.
+
+Live browser/device chart appearance and actual Microsoft Excel UI/formula-bar behavior have not been verified here; the local Chromium executable is unavailable. LibreOffice conversion and recalculation were verified, not live Microsoft Excel or Google Drive. Export a private JSON backup before updating or importing production ledger data.
+
+
+## 18. Previous consolidated Excel and future-year selection — 28 December 2026 (year selection superseded by section 19)
+
+### Files to deploy
+
+| File | Change |
+|---|---|
+| `www/index.html` | Single Salary export, bounded parser sections, hide optional/technical fields, Cashflow-dependent validation and year selector synchronization; updated built-in guide. |
+| `www/sw.js` | Generated cache/build stamp. Regenerate with `node scripts/stamp-build.js www` after changing HTML. |
+| `README.md` | Current workbook instructions and compatibility limitations. |
+
+The other 31 source files are unchanged. Use the complete ZIP for GitHub or replace only the three listed files in the matching previous release. No Android permission, signing key, manifest or native code changes.
+
+### New workbook contract
+
+Exactly five generated app tabs: **Dashboard, Transactions, Cashflow, Salary, Settings**. User-added tabs may also be retained. 
+- `xSal` writes B:W monthly data and calculated totals, then hidden descriptions, treatments, row-order and removed-row metadata. Legacy medical allowance, advance statutory and Internet fields are hidden when unused; existing nonzero/customized records keep them visible. The fixed-pay helper and calculated custom-amount helpers are hidden. Do not delete metadata columns.
+- Below monthly pay, `xSal` writes custom components (B:G), earlier-year totals (B:G), and stored revisions (B:W with hidden metadata). Jump links in row 3 navigate these sections. Titles are identified by `SAL_SECTIONS`, with `SAL_SINGLE_TAG` marking the new layout. Section boundaries, not blank gaps or fixed row positions, delimit each import; prepared rows support ordinary additions. Edit custom Annualized and parent month/revision, not its calculated Monthly. Keep section titles and headers intact.
+- `xParse` reads each section via bounded `xTable` and `xRows`. It continues accepting previous Salary Details, FL Custom Salary Rows and salary fields in legacy Settings. `X_OWN` excludes retired app sheet names from passthrough. If a personal worksheet references the retired sheet/old cell coordinates, update those references manually.
+- Transactions I (Given/Received) uses a dependent list pointing to hidden M2:M4 based on Type E. J (Person) uses custom validation. Non-Cashflow I/J are grey; stale values red. A change of Type does not erase prior values: clear I/J when changing away from Cashflow. Ordinary invalid edits are blocked, but standard .xlsx cannot dynamically set worksheet cell locks or stop every paste; `xParse` rejects incompatible values before any commit. No macro or VBA required. Direction controls the sign, and Cashflow helpers ignore other transaction types.
+- `xYearList` includes recorded and selected years plus the next 20 years. `xSet` puts the list in hidden column L, with shared year input G12 and month G13. Type a valid whole year outside the list if needed (Excel warns); the import checks 1900–9998 and a valid month. Dashboard C3 follows the Settings year; the year-wise table includes a dynamic extra row when a selected year has no existing transaction history. The app's Dashboard and Budget & Categories offer the same future-year choices; a successfully validated and backed-up import applies the selected period. Older workbooks continue to import without changing the view.
+- Formula cells remain hidden/locked, and input cells editable. Re-export after import to reflect all current data/schema. Use a separate JSON backup for full-ledger recovery.
+
+### Verification
+
+- Regression suite: 215 checks; session drafts: 8; service worker: 6.
+- Targeted 18 checks cover five-sheet export, salary custom/revision/history round-trip, sign normalization, dependent validation and greying, protected cells, future years, legacy compatibility, charts and a real edited .xlsx import with recovery backup.
+- A real synthetic workbook was edited: G12=2030, Cashflow Given ₹12,000.25, Received ₹6,500.50, salary Basic ₹20,000, custom annual amount ₹24,000, revision Basic ₹27,000, earlier-year gross ₹250,000. Forced LibreOffice recalculation produced zero formula errors; Dashboard year 2030, selected-year net ₹0, overall balance ₹36,000.25, Cashflow net ₹5,499.75, monthly gross ₹55,423, in-hand ₹52,123 and annual CTC ₹784,159. Reimport preserved the selected period and all edited salary fields.
+- Actual Microsoft Excel desktop UI, physical device testing, live cloud sign-in and Google Drive synchronization were not tested in this environment; use disposable sample data first.
+
+
+## 19. Entry-based year selectors — 28 December 2026
+
+The speculative 20-year list and shared Excel selector are removed. Use Dashboard C3 for the selected dashboard reporting year; Settings G12/G13 independently control the budget year/month. Both cells are editable under ordinary worksheet protection. The year lists dynamically derive distinct calendar years from transaction dates (not salary, revisions or other tables). If no transactions exist, the current year is the only option. On the web, prefer the current year when recorded, otherwise the latest recorded year. If the displayed year's last transaction is deleted or replaced, choose an available year automatically. Excel reporting preferences are not ledger fields and do not change the app's selected period during import.
+
+Implementation:
+- `years`, `defaultEntryYear`, `ensureEntryYear`, `setY`: use real ledger dates, reject unrecorded year selection, normalize the Dashboard and transaction filters after data changes. Budget and Dashboard continue to share the same app period.
+- `xYearList` provides the cached entry years at export. `xYearValidation` writes hidden, locked, formula-based year lists in Dashboard K and Settings L (at least 64 distinct-year slots, or the existing count plus 32). It uses successive MINIFS over the prepared Transactions date rows, and an OFFSET validation range whose length is the count of resulting years. Modern Excel (2019/Microsoft 365) and compatible spreadsheets recalculate these lists on actual date edits. Re-export if the workbook needs more distinct-year slots or if annual summary tables need rebuilding for multiple new historical years.
+- The Dashboard annual summary may show the currently selected newly recorded year in its reserved extra row. If edits in Excel remove the last transaction for the current selection, select another available year; macro-free workbooks do not automatically overwrite editable selectors.
+- New workbooks no longer apply or validate obsolete report-only Settings G12/G13 on import. Prior five-sheet, six-sheet and legacy workbook formats continue to import. No salary, transaction meaning, formula visibility, Cashflow validation, backup, Android or signing changes.
+
+Verification: real synthetic workbook changed the 2026 income date to 2030 and selected 2030 directly in Dashboard C3. Both hidden lists recalculated to [2026, 2030] without generating 2027–2029. Dashboard showed 2030 income and net of ₹50,000; Settings remained 2026 with ₹3,500 budgeted spending. Recalculated in LibreOffice with zero formula errors, and the workbook reimported successfully while the web preserved its valid 2026 selection (2030 became selectable). 19 targeted checks cover workbook layout, salary and Cashflow compatibility, year lists, protection, edits, backup and recalculated workbook reimport. The 215-test regression suite retains the unrelated-code comparison with only the deliberately changed transaction-year default normalized; 8 draft and 6 service-worker checks also passed. Live Microsoft Excel or Android UI testing remains unverified.
+
+Only `www/index.html`, `www/sw.js` and `README.md` changed. Upload these three files to a matching previous GitHub release or upload the complete 34-file ZIP. 
+
+
+## 20. Full functional audit — 28 December 2026
+
+Financial matching in Excel is now literal and case-sensitive: use `xExact`, `xExpenseByCategory` and `xPersonSum` in report formulas, and exact names in Cashflow helper ordering. This corrects wildcard/relational pattern interactions with names such as Food* and A*. It does not change the actual ledger arithmetic.
+
+`inr` uses two decimal places; `xSignedFormat`, `xAmtStyle` and full-range transaction conditional formatting make the currency amount's financial sign and color follow Type and numeric sign. Cashflow remains direction-based, with original numeric sign normalized at import.
+
+`xDate` fixes the fictitious 1900 leap-day offset. `xReadBook` retains the workbook's 1904 date-system flag, `xDateIso` and `xYm` convert recognized date fields, and `stParse` / `stFile` pass that flag for bank statements. `stDate` rejects impossible calendar dates. A 1904 backup with additional worksheets is blocked before ledger replacement to avoid reinterpreting user-sheet dates. Save a 1900-date-system copy with dates preserved. All other Excel input validation, backup protection, five-sheet format and entry-based years remain intact.
+
+Only www/index.html, www/sw.js and README.md changed. The full functional audit report contains 255 test results, reproduced issues, recalculation evidence and real-device acceptance limitations. Do not interpret simulated UI tests or LibreOffice conversion as actual Microsoft Excel, live Google sign-in, production GitHub deployment or Android testing.
+
+## 21. Type-dependent Excel categories, logo refresh and merged account profile — 29 December 2026
+
+### User-facing changes
+
+- On Transactions, select Type first. Income uses Income and Both categories, Expense and Investment use Expense and Both (identical to the web app), and Cashflow has only the fixed Cashflow option (blank is also accepted). Before selecting a Type, there is no actual category choice. Cashflow / no-Type category cells are grey when not applicable. Existing incompatible entries are highlighted red: review the category if you change Type or edit the category table.
+- Category choices are linked to the editable Settings → Budget & categories table. Choose an existing prepared blank row to add a category. The generated workbook contains 500 spare category rows and 20,000 transaction rows; new types/categories recalculate in Excel without a macro. Existing categories are initially sorted by name, matching the app; new items follow the current Settings row order until the next export. Formula helpers remain hidden and protected by default.
+- The five-sheet Excel layout remains unchanged. Cashflow direction, signed amounts, Person validation, salary, entry-based years, protected import preview and local backup remain unchanged. Macro-free protection cannot physically lock a cell dynamically or prevent every paste; import validation remains essential. Use Microsoft Excel for the dependent dropdowns. LibreOffice recalculates the lists, but can strip dynamic data validation rules when re-saving XLSX, including the older Cashflow and year dropdowns. Export a new workbook from the app if needed.
+- The merged Settings card contains the existing profile banner/name/avatar/Log out, storage status, Drive sync/reconnect controls, Name, Currency symbol, Monthly income target and Save profile. It uses the same panels, fields, handlers and responsive desktop/mobile settings layout; all other panels remain separate.
+- Original blue/gold rupee logo bytes and all PWA icon files are unchanged from the approved previous ZIP. The profile letter avatar is intentionally separate, and still follows the user's name. Icon URLs now contain a version derived from the master SHA-256, allowing browser/PWA caches to discover the correct icon without changing the application ID or start URL. Regenerated Android icons and the Excel embedded image use the same original master. Installed browser/launcher images are controlled by the OS and may update on its own schedule. Never clear app storage or uninstall without a private JSON backup and the original signing configuration.
+
+### Implementation map
+
+| File / symbol | Purpose |
+| --- | --- |
+| `www/index.html`: `xCatList`, `xCatLast`, `xCategoryKind` | Same category ordering as the app, identical type eligibility and shared prepared-row capacity. |
+| `xSet` | Settings hidden M/N compute eligible positions for Income and Expense; Both is included in each. |
+| `xTx` | Transactions M4/M5 hold blank and Cashflow; hidden N/O hold compact lists via INDEX/SMALL, N1/O1 hold current list counts. D7:D20000 uses an INDIRECT list with a stop validation and row-relative Type; EXACT-based conditional formatting avoids wildcard category-name errors. Hidden P1 marker and P/Q store original type/category pairs outside the transaction sort/filter region. |
+| `xParse` | Marked exports validate against imported Settings categories, or current app categories if Settings is omitted. Original type/category pairs are grandfathered for historical backups: an unchanged historical pair is allowed even if the category was renamed, removed or retyped. Consequently a pasted row using the same original pair is also allowed; these hidden fields are compatibility metadata, not security controls. Legacy unmarked imports retain prior behavior. Invalid new pairs produce row errors before the protected import preview/backup/commit. |
+| `vAccount(profile)`, `vSettings`, `.acct-profile` | Profile form is nested in the existing account card with a subtle separator. Keep the existing field IDs and handlers. |
+| `www/index.html`, `www/manifest.json`, `www/sw.js` | Original PNG files referenced through an exact content-versioned URL. SW precaches both legacy and current icon URLs; unrelated query strings, OAuth and private API calls bypass it. |
+| `scripts/generate-assets.py` | Single logo master `assets/images/logo.png`; regenerate the web/Android PNGs and replace the brand-version token in all three web files. |
+| `scripts/verify-project.js` | Validate local icon paths, dimensions, content-version token from master, offline manifest references and HTML logo URLs. |
+| `README.md` | Usage, compatibility, deployment and logo refresh instructions. |
+
+### Verification and handoff
+
+- Regenerated PWA images had identical SHA-256 checksums to the approved ZIP; the original master hash begins `189ac04e18ac`. Generated all five Android density sets in a temporary build copy. Confirmed an actual generated XLSX contained the original 512px PNG. Source checks pass and the HTML/SW build stamp is synchronized.
+- Existing regression checks: 215; targeted synchronization checks: 19; draft checks: 8; additional import/DOM checks: 7; service-worker checks: 8 (two new icon-query checks).
+- Sixteen new targeted checks cover all category mappings, strict validation scope, conditional formatting, hidden metadata, historical category retention, pasted incompatible input, Type edits, Both, Cashflow, original embedded logo, merged Settings card, profile save and recalculated workbook reimport.
+- Edited a synthetic XLSX: retyped Expense category `E only` as Both, added `New income` and `New expense` to prepared Settings rows. Forced LibreOffice recalculation: Income choices expanded to five, Expense/Investment expanded to four, Cashflow resolved to its only fixed value and no-Type resolved to blank. Reimport accepted the edited categories and preserved all five transactions including a historical removed category. Actual Microsoft Excel dropdown clicks, live browser rendering, Google Drive sign-in and physical Android launcher refresh were not tested here.
+- Modified source files only: `www/index.html`, `www/manifest.json`, `www/sw.js`, `scripts/generate-assets.py`, `scripts/verify-project.js`, `README.md`. All other files, including original logo PNGs and workflows, are unchanged. Upload the complete 34-file source ZIP or replace these six files in the immediately preceding release. GitHub Actions regenerate branding and synchronize the service worker automatically. Do not upload QA workbooks, private backups, generated APKs or signing keys.
+
+## 22. Standard account layout and offline Excel app icon — 29 December 2026
+
+### Settings layout
+
+- Keep one account card for both desktop and mobile, with a compact navy identity banner, name/profile-letter avatar, guest/Google chip and Log out on the right.
+- Put the editable Profile section directly below the banner. The Name field spans the form width; Currency symbol and Monthly income target sit in two columns and stack on narrow phones. Every field has an associated label, subtle input border and shared theme-aware colors. The Save profile action aligns to the right.
+- The Google Drive Sync section follows, separated by one subtle border. It contains a compact connection status pill, device/Drive storage information, backup filename, live upload status, Sign in with Google or Sync now/Turn off and the labeled reconnect selector. Actions and form controls remain functional. The narrow-phone breakpoint keeps controls usable.
+- Preserve the existing personalized profile-letter avatar, the account state and all storage, sync, logout and profile logic. In `vAccount(profile)`, the profile markup is rendered before `vSync(storage)`; `vSettings` contains the same field IDs, values, auto-save and save handlers. `vSync` contains the same status IDs, sync and reconnect handlers, and status text.
+- Account-specific styles are in `<style id="account-layout-preview">`. They use the existing theme variables and responsive layout without changing the app's other screens.
+
+### Excel logo
+
+The former runtime `fetch(APP_ICON)` could fail on an offline/file-hosted application and replace the logo with a currency symbol. It is removed. `XLSX_APP_ICON_B64` is the exact original 192 × 192 app/PWA PNG, not a newly drawn icon or a profile avatar. This resolution is sufficient for the existing 64px workbook header picture. `xLogo` lazily decodes the embedded bytes; `xHead` marks each of the five standard worksheets for the shared logo drawing. `packXlsx` embeds one PNG in `xl/media/appLogo.png`, referenced by all five sheet drawings with locked aspect ratio. Both export and template work offline without a separate image fetch.
+
+`scripts/generate-assets.py` regenerates the base64 from `www/icon-192.png` whenever the existing master `assets/images/logo.png` is regenerated. `scripts/verify-project.js` checks that the embedded image is byte-for-byte equal to the real PWA icon. The logo master, PWA/Android PNGs, manifest identity and GitHub workflows are unchanged.
+
+### Verification
+
+- Full suite: 215 regression checks; 19 sync/Excel checks; 20 category/profile/logo checks; 8 draft checks; 7 additional import/DOM checks; 8 service-worker checks (277 total). The historical source-comparison regression was normalized solely for the deliberate removal of the old runtime image fetch; calculations and save routines still compare exactly.
+- Synthetic exports and templates with image fetching deliberately disabled include the exact app icon. Confirmed all five worksheets reference the same embedded PNG and square aspect-locked drawing. LibreOffice successfully reopened and saved the generated XLSX with all five picture references; the resulting image was pixel-identical to the original. Native Excel desktop interaction, live web-browser visual rendering, real Google sign-in and Android device testing were not available.
+- Verified guest and Google mock-account states; all field IDs, associated labels, Save profile, Log out, sign-in, Sync now, Turn off, status and reconnect controls are retained. Existing category dropdown and import/backup behavior are unchanged, including the prior LibreOffice dropdown-resave caveat.
+- Exact source files changed: `www/index.html`, `www/sw.js`, `scripts/generate-assets.py`, `scripts/verify-project.js`, `README.md`. All 34 repository source files remain in the ZIP. CI regenerates the icon and stamps the service worker automatically.
+
+## 23. Screenshot-approved Settings design restored — 29 December 2026
+
+The user selected the earlier two-card Settings design shown in their latest reference screenshot. This supersedes the merged account layout described in sections 21–22; the Excel and other functional improvements from those sections remain active.
+
+- Account/Google Drive Sync card: original navy banner, personalized avatar, profile name, login mode and right-aligned Log out; local storage information or Google account backup reminder; Google Drive Sync heading/status, explanatory note, upload status, full-width sign-in or sync actions and reconnect dropdown.
+- Separate User profile card below it: original User profile heading/icon, Name, Currency symbol and Monthly income target in their original bordered field/toolbar arrangement, and Save profile at the left.
+- The original `vAccount`, `vSync`, first portion of `vSettings`, and `account-card-v1` / `account-layout-preview` CSS are restored from the last pre-merge/full-audit version. Invisible label associations remain for accessibility. The same app light/dark palette, desktop/mobile responsiveness, field IDs, profile auto-save/save, account/logout and reconnect/sync handlers are retained. This is a presentation-only change; no application data, calculation, import/export or synchronization logic was rolled back.
+- The original app icon remains embedded offline in all five Excel sheets, including templates. The dependent Type/Category dropdown and import validation/history compatibility, salary data, backup safeguards and entry-year selectors remain untouched.
+- Only three source files changed from the immediately preceding standard-settings release: `www/index.html` (presentation and in-app usage text), `www/sw.js` (matching cache stamp), `README.md` (current settings instructions). All 34 source files remain present. The logo asset master, all PNGs, icon generator, workflows and project verification logic are retained.
+
+Testing: screenshot-matching account CSS was compared exactly to the earlier approved code; the rendered-template markup was checked for two separate cards, correct order, all original labels and actions, and guest/Google account states. The original Excel icon is verified in all five generated sheet drawings and the offline template; the import and category checks remain enabled. The source/build verifier passes. This is source/markup verification, not an actual live device visual comparison.
+
+Full regression result: 277/277 checks passed (215 general, 20 category/profile/logo, 19 sync/Excel, 8 draft, 7 additional import/DOM and 8 service-worker checks).
+
+## 24. Excel Cashflow person-level #VALUE! fix — 29 December 2026
+
+### Issue and repair
+
+A Microsoft Excel screenshot showed correct Cashflow KPI totals (Given 10,000, Received 5,000, Net 5,000, one person) but #VALUE! in the person-level Given/Received/Net balance/Status cells. The earlier person formula used SUMPRODUCT with a nested IFERROR(ABS(whole Amount column),0), which is a likely array-evaluation compatibility cause. The KPI formula did not use that nesting.
+
+In `www/index.html`, `xPersonSum(direction,person)` now uses two plain SUMPRODUCT calls with equal-sized arguments from Transactions rows 7–20000:
+
+- exact literal person-name match using EXACT (case matching and literal *, ?, ~, comparison operators remain intact);
+- Cashflow transaction type and the selected Given/Received direction;
+- the signed numeric Amount range, summed separately for amounts greater than/equal to zero and less than zero, then positive sum minus negative sum.
+
+This adds individual absolute amounts without a nested ABS/IFERROR array. For ordinary numeric inputs either sign is accepted; Given/Received is authoritative. The per-person result remains positive Given and Received amounts, Net = Given minus Received, and the existing owes you / you owe / settled threshold. Do not use a blanket IFERROR returning zero for a genuinely invalid cell, because it could hide a data/calculation problem.
+
+No changes to the Cashflow KPI totals, transaction amount convention, app ledger formulas, import validation, history, Excel app logo, category dropdowns, salary, Settings design or signing. The Cashflow subtitle is shorter and uses singular "person" when appropriate, avoiding the clipped "1 people" shown in the report. No new sheets or columns.
+
+Existing workbooks are not rewritten automatically. After updating the app, export a fresh workbook. If a user has edited valid Transactions in an older workbook, back up the current ledger, import the edited workbook using the existing validation/preview/backup flow, and re-export. The derived Cashflow person totals are ignored for modern workbook imports; the Transactions records are the source of truth.
+
+### Verification
+
+- Original screenshot scenario: forced recalculation of a newly generated, uncached Excel workbook in LibreOffice resulted in Rahul: Given 10,000; Received 5,000; Net 5,000; Status "owes you"; KPI totals reconcile and the next unpopulated row is blank.
+- Real synthetic XLSX edits: reversed signs on existing Cashflow transactions, then added two Rahul entries (Given +500.25, Received -100.50) and a new person's Received -20.25. After forced recalculation, Rahul's balances were 10,512.59 given, 5,101.73 received and 5,410.86 net; whole workbook totals 10,574.03 given, 5,139.16 received and 5,434.87 net; 11 people; no formula errors anywhere. The new person showed -20.25 and "you owe", and equal given/received showed "settled". Literal names A*, Ax, A?, A~, >200, Case, case, 123 and constructor remained separate; blanks stayed blank.
+- The recalculated edited workbook reimported without skipped rows; original and newly edited Cashflow entries were preserved, with direction-normalized internal amounts. A modern workbook containing errors in the derived Cashflow sheet still parses valid Transactions input.
+- 277 existing checks plus 8 new targeted checks passed (285 total); two real workbook recalculations additionally verified live formulas, not just cached outputs. Source/build verification passed. The original Excel error was reported in Microsoft Excel, which is not available here: the cause is inferred from the formula structure and the fix is verified in LibreOffice, not in native Microsoft Excel. Please confirm with a fresh export in Excel after upgrading.
+- Only changed repository files: `www/index.html` (formula and subtitle), `www/sw.js` (updated cache stamp), and `README.md` (explanation and re-export guidance). All 34 required source files retained.
+
+## 25. Transaction required-field validation and Cashflow auto-category — 29 December 2026
+
+### Required input contract
+
+| Input | Income / Expense / Investment | Cashflow |
+|---|---|---|
+| Type, date, amount | Required | Required |
+| Description | Required | Generated from direction and person |
+| Category | Required, based on type and live Settings categories | Auto-selected Cashflow |
+| Given / Received, Person | Not applicable | Required |
+| Payment, Notes | Optional | Optional |
+
+The web Add/Edit transaction form retains its calculator, signed and explicit zero amounts, draft recovery and write-authorization gate. Empty dates no longer fall back to today on save, though new entry forms still initially select today. All required entries are marked with an asterisk; a failed Save gives an inline error, highlights/focuses the offending input and leaves the draft open. Failed form validation does not add a new payment/person or a transaction. The Move to Transactions form for Daily Card Exp also validates before mutation and displays the fixed Cashflow category.
+
+### Implementation map
+
+- `www/index.html`: `txForm`, `txClearValidation`, `txFieldError`, `cfToggle`, `refreshCats`, `saveTx` enforce the web input contract. `ccAddTxnForm`, `caType`, `caCats`, `ccAddTxn` enforce the equivalent manual card-move rules. Person/direction generate description through the existing `cfFix` helper. Original accounting logic remains unchanged.
+- `xTx` prepares each unused Category cell with the formula `IF($E7="Cashflow","Cashflow","")` (adjusted per row). Existing Cashflow rows use the same formula. The dependent category dropdown is still editable for other types and follows the Settings category table. Required validations use stop errors, except optional Payment (a suggested list, not a blocking check) and Notes. Date must be a valid Excel date serial, Amount numeric, Description nonblank unless Cashflow, and Person/direction required for Cashflow. Conditional formatting flags missing/invalid mandatory fields only for started rows, excluding the prefilled Category formula from the started-row count.
+- Excel's one editable Category cell cannot simultaneously retain a formula after a user overwrites it in a macro-free XLSX. New prepared rows auto-populate when Type becomes Cashflow. If a previously categorized normal row changes to Cashflow, reselect Cashflow from the dropdown; a red indicator warns about the former category. The Excel importer always normalizes Cashflow categories in new marked exports and reports the number normalized when necessary. No macro or new visible column was added.
+- `X_TX_REQUIRED_V1` in hidden Transactions R1 identifies the new validation format. R2 onward stores fingerprints of unchanged historical transactions with blank descriptions (date, type, category, amount, payment, notes). `xParse` validates required fields and only preserves matching historical blank descriptions. Existing unmarked Excel files retain legacy import compatibility so historical records are not lost. These metadata are not a security boundary. Deleting/pasting may bypass Excel's interactive validation; import checks still apply. Re-export after updating to receive the new data validations and formulas.
+- `XSheet.xml` supports non-blocking suggested list inputs via the `quiet` flag. All formulas continue to be hidden under password-free sheet protection; no sensitive or secret information should be stored in hidden metadata.
+- README and the in-app How to Use guide explain the updated workflow. `www/sw.js` uses the automatically regenerated build hash. The APK and PWA share the same app logic. No change to platform resources, signing, Google Drive, assets, schemas, dashboard or salary calculations.
+
+### Verification
+
+- Source build/manifest/privacy/Capacitor checks; 215 existing project regression checks; 32 targeted web/Excel mandatory field and round-trip tests; 20 category tests; 8 Cashflow formula tests; 8 draft recovery tests; 8 service-worker tests; 8 card-move validation tests.
+- Actual edited workbook recalculated with LibreOffice (formula caches deliberately cleared to force independent calculation): 12 cell assertions plus successful seven-record reimport. Two new Cashflow entries automatically populated Category, untouched Category stayed blank, and a normal Expense row remained editable. Test balances Given 10,000, Received 5,075 (including the preexisting receipt), Net 4,925. No #VALUE! errors in the tested person summary.
+- Native Microsoft Excel UI, live Google sign-in and installed APK on a physical device were not tested in this run. Excel desktop is recommended for editing the dependent dropdowns.
+- Only three repository files changed: README.md, www/index.html, www/sw.js. Upload them to the existing GitHub repository or replace files from the complete source archive; retain all existing production signing credentials. Make a fresh Excel export after deployment. No private test entries or test workbooks are packaged.
+
+## 26. Single category action and independent Investment categories — 29 December 2026
+
+### User experience
+
+- Transactions → Category has one Manage categories choice rather than the redundant Add new and Edit list choices.
+- In Manage categories, a category has one Manage button. Its edit window exposes name, scope, Save and Delete (with confirmation); deleting preserves existing transaction names. The main window uses one final action: Done without a typed name, or Add & done when a new name is entered. The new category is selected on return to the transaction when eligible, retaining the amount/calculator, date, other inputs and draft.
+- Settings → Budget & Categories shows independent Income, Expense and Investment groups. Category sharing remains explicit; a shared category may appear in more than one group but is one saved record.
+- Excel Settings uses the same scope dropdown and Transactions uses a separate eligible list for each type. Cashflow remains automatic and unchanged. Category, Date, Type, Amount, Description/Person/Direction validation from the preceding release remains in place.
+
+### Category scopes
+
+| Stored kind | Income | Expense | Investment |
+|---|---|---|---|
+| Income | Yes | No | No |
+| Expense | No | Yes | No |
+| Investment | No | No | Yes |
+| Both | Yes | Yes | No |
+| Expense + Investment | No | Yes | Yes |
+| Income + Investment | Yes | No | Yes |
+| All | Yes | Yes | Yes |
+
+Both intentionally retains its original Income + Expense semantics. Only categories with Expense eligibility have budgets or recurring expense entries; investment-only categories behave like income-only categories with no expense budget. Fresh ledgers have Other Investment. The migration adds Investment eligibility to previously used Expense/Both categories (including pending investment selections and any existing Saving category). Unrelated expense categories are not widened, and existing transactions, category budgets and history remain intact. Historic deleted categories remain readable without being recreated. JSON state records categorySchema=2 so explicit later edits are not overwritten by re-running the migration. Legacy Excel imports still accept the former Expense/Both rule; the imported scope is upgraded based on old recorded investment entries when the old category sheet is present.
+
+### Implementation map
+
+- `www/index.html`: CAT_SCOPE, CAT_KINDS, catAllows, catTxKind, catMergeKind, catUpgradeLegacy, seedState, migrate, sanitize. These define the canonical eligibility contract and old-data migration.
+- `refreshCats`, `catPick`, `catListForm`, `catListAction`, `catQuickManage`, `catQuickAdd`, `catQuickEdit`, `catQuickDel`, `catListDone` provide the simplified category workflow and preserve draft/selected category. Actual write actions continue to use the existing PIN authorization gate. The category name Cashflow is reserved for automatic Cashflow entries.
+- `saveTx`, `caCats`, `ccAddTxn`, pending-approval/group/category suggestion flows and transaction filtering use the transaction type directly; Investment no longer falls back to Expense. The salary-generated income category can merge Income into a pre-existing scope without losing its eligibility for other types.
+- `vBudget`, `catForm`, `saveCat`, `recurSweep` use expense eligibility to display/count budgets and schedule recurring expense entries. Removing Expense eligibility removes the associated expense budget and schedule. The general financial calculation logic and salary tracker are unchanged.
+- `xTx`: hidden Transactions column S contains the dynamic Investment category list, N and O retain Income and Expense lists respectively. P1 contains X_CATEGORY_V2. Data validation and invalid-category conditional formatting follow the separate lists. Existing original type/category pairs and required-description metadata remain in their existing hidden columns.
+- `xSettings`: hidden Settings column O contains the Investment position helper and version marker. M/N serve Income/Expense as before. Scope-aware expense formulas and totals include Both, Expense + Investment and All, and omit Investment-only and Income + Investment. The Category Type dropdown exposes all seven kinds. The workbook has the same five user-visible sheets and no new visible technical columns.
+- `xParse`, `xApply`: recognize V1 and V2 category markers, validate the selected scope, keep historical category/type pairs, and preserve V2 explicit assignments. Legacy workbooks remain importable. Re-export to obtain the new lists and scope-sensitive formulas.
+- `www/sw.js` cache version was regenerated by the existing build script; README and the in-app guide updated.
+
+### Verification
+
+215 project regression checks (Investment test updated to use the independent default), 31 targeted investment checks, 32 preceding transaction-validation checks, 8 draft tests, 8 Cashflow formula tests, 3 single-action menu/draft tests and 8 service-worker checks. Independent LibreOffice calculation verified the three new category list populations and expense-only budget totals after changing an Expense category to Investment. The edited workbook reimported without errors, and an actual old exported workbook imported and migrated its existing investment category to Expense + Investment. Source verification passed. Native Microsoft Excel interactive dropdown behavior and physical APK device tests were not performed in this run.
+
+Only README.md, www/index.html and www/sw.js changed. Upload those to GitHub, or use the complete source archive. Keep signing keys private. Export a fresh Excel workbook after deploying.
+
+## 27. Final four category scopes — 29 December 2026
+
+This section supersedes the seven-scope configuration described in section 26. Both the app and the Excel Settings Type dropdown now expose exactly these four values in this order:
+
+| Scope | Income | Expense | Investment |
+|---|---|---|---|
+| Income | Yes | No | No |
+| Expense | No | Yes | No |
+| Investment | No | No | Yes |
+| Expense+Income | Yes | Yes | No |
+
+Cashflow remains a separate transaction type with its automatic Cashflow category; it is not an editable category scope. The single Manage categories action and Done / Add & done behavior are retained. Expense and Expense+Income are the only scopes with expense budgets and recurrence. Investment is independent.
+
+### Data migration and backward compatibility
+
+Category names, existing transactions, amounts and expense budgets are preserved. Old scopes are normalized as follows: Both / All → Expense+Income; Expense + Investment → Expense; Income + Investment → Income. Existing Investment-only categories are unchanged. Existing investment transactions that used an older combined category remain in the ledger and can be edited as historical entries. New Investment entries must select or create an Investment-only category; no new duplicate categories are created automatically. A category cannot be shared between Investment and other types in the new model. Attempting to add an incompatible duplicate prompts the user to choose a different name or edit its scope. If an Investment-only category is already called Salary, automatic salary income uses a distinct Salary (Income) category instead of overwriting it.
+
+### Code changes
+
+- `CAT_SCOPE`, `CAT_KINDS`, `catNormalizeKind`, `catAllows`, `catKindOptions`, `catMergeKind`, `catUpgradeLegacy`, `sanitize`: define exact four scopes, normalize historical data, and preserve old category names/transactions. Ledger categorySchema is now 3.
+- `catQuickAdd`: shares Income and Expense only, prevents incompatible Investment combinations. All type-based dropdowns and validation use these canonical scopes. `salSync` resolves a conflicting Investment-only Salary category without converting it.
+- `xTx`, `xSettings`: use existing hidden Income/Expense/Investment list helpers and scope formulas, with the new four-value Settings dropdown, budget calculations and V3 markers. No additional visible worksheet or column.
+- `xParse` and `xApply`: accept older V1/V2 exports; retain older Investment eligibility for valid V1/V2 rows during validation and normalize retired category scopes on import. The V3 format validates the new category values. Original historical type/category pairs remain compatible.
+- README, workbook and in-app help describe the new contract. The service worker's cache hash is generated by the standard stamping script.
+
+### Verification
+
+215 regression checks and 24 dedicated four-scope tests passed. An actual edited workbook was independently recalculated in LibreOffice: changing Expense to Expense+Income populated both lists, preserved the expense budget total, and successfully reimported the new Income entry. Actual V1 and V2 workbook imports were also tested. Service-worker and project source checks passed. Native Excel interactive UI and physical APK testing were not performed. Update both web and Android versions before sharing data through Drive: an older app build may not recognize the new stored Expense+Income label. Fresh Excel exports are required to receive the four-scope dropdowns and V3 validation.
+
+Only README.md, www/index.html and www/sw.js have changed. All other repository files are unchanged.
+
+## 28. Cashflow description autofill — 29 December 2026
+
+**Build:** `local-d59d2e6f0062` · **Distribution:** FinanceLedger-GitHub-Ready-Cashflow-Description-Autofill.zip
+
+The main transaction editor and Excel Transactions sheet use the same shortcut rules. Cashflow is the fixed category when Type is Cashflow. The Description field is optional for Cashflow.
+
+| Description | Cashflow direction | Person |
+|---|---|---|
+| Received from Rahul | Received | Rahul |
+| Given to Rahul | Given | Rahul |
+| Rahul | User must select Given or Received | Rahul |
+| Given to | Given | User must enter a person |
+| Blank | User must select Given or Received | User must enter a person |
+
+Full prefixes are case-insensitive. Neither amount sign nor a name alone establishes the direction. The user can enter direction and Person without a description. A complete shortcut conflicting with a manual direction or person is blocked; correct or clear the shortcut before overriding. A saved Cashflow description remains canonical (Given to / Received from + person). Payment and Notes remain optional. Non-Cashflow fields follow previous validation.
+
+### Implementation and maintenance
+
+- `cfDescriptionParts`, `cfSamePerson`, `cfResolveFields`: parse a shortcut, normalize the direction, fill missing fields and reject invalid or conflicting explicit direction/person combinations.
+- `txForm`, `cfToggle`, `cfHintApply`, `saveTx`: show optional Description for Cashflow, populate direction and existing or draft-new person live, retain explicit fields if no shortcut is provided, validate before saving. The main Cashflow form and Transactions use the same editor. Existing entries open with their saved direction/person and a blank optional shortcut so editing remains straightforward. The existing Daily Card Move form is unchanged.
+- `xCfDescDirection`, `xCfDescPerson`, `xTx`: hidden Excel formulas in prepared Transaction rows D (Category), I (Cashflow), J (Person) support edits; I/J also follow Description in existing rows. The first 20,000 rows retain dependent validation and red missing/conflict indicators. Normal non-Cashflow rows remain blank in I/J. No macro, added visible sheet or column.
+- `xParse` reads the hidden Cashflow description inference v1 marker in Transactions T1 and formula ownership. It independently recomputes generated I/J fields from Description, accepts manual inputs, and flags explicit conflicts. Older workbooks retain compatibility and can resolve missing direction or Person from the shortcut. Backup and import preview remain unchanged.
+- Excel cannot automatically restore an overwritten formula in an unlocked input cell. If the user manually replaces D/I/J, the cell is a manual input until the formula is restored or a fresh export is generated. Changing a previously categorized row to Cashflow may require choosing Cashflow in D. Import normalizes this category. Spreadsheet formula hiding is not encryption.
+- Only `www/index.html`, `www/sw.js`, and `README.md` changed. All 34 source files are present; no signing material, personal data or test fixtures are bundled. The build stamp refreshes the service worker without changing the PWA, package ID or signing key.
+
+### Verification
+
+- 215/215 regression checks passed, plus 34/34 targeted shortcut checks.
+- An actual exported XLSX was edited in prepared rows with direction/person formulas retained or manually overridden. Formula caches were removed, then independently recalculated in LibreOffice. A full Received phrase, a full Given phrase, a bare name + manual direction, a blank description + manual direction/person and a non-Cashflow row all recalculated correctly. Untouched rows stayed blank.
+- The Cashflow summary calculated Given 10,350, Received 5,200, net 5,150; Rahul 10,000 Given, 5,200 Received, 4,800 net. Reimport preserved all seven test transactions without skipped rows. The original double-space name was preserved.
+- The public-source project verifier passed. Physical Android APK installation and Microsoft Excel desktop GUI were not exercised in this environment. LibreOffice XLSX re-save may strip native dependent validation lists; use a fresh app export for editing in Excel. Exported file size grows because direction/person formulas are prepared through row 20,000.
+
+## 29. Short Cashflow description prefixes — 29 December 2026
+
+**Build:** `local-fea60e98225e` · **Distribution:** FinanceLedger-GitHub-Ready-Cashflow-Short-Phrases.zip
+
+Short prefixes now work alongside the original full phrases in the shared transaction editor and fresh Excel export.
+
+| Type | Description | Category | Direction | Person |
+|---|---|---|---|---|
+| Cashflow | Given Ram | Cashflow | Given | Ram |
+| Cashflow | Given   Ram | Cashflow | Given | Ram |
+| Cashflow | Received Ram | Cashflow | Received | Ram |
+| Cashflow | Given to Ram | Cashflow | Given | Ram |
+| Cashflow | Received from Ram | Cashflow | Received | Ram |
+| Cashflow | Ram | Cashflow | Select manually | Ram |
+| Cashflow | Given / Received | Cashflow | Given / Received | Enter manually |
+
+The user must choose the Cashflow transaction Type. Other transaction Types are never changed by their descriptions. Full prefixes take priority, direction words are matched case-insensitively at a word boundary, and leading/trailing or multiple separator spaces are accepted. The saved Cashflow description remains canonical. Incomplete descriptions still require missing fields; a conflicting manual direction or person is rejected. Payment and Notes remain optional.
+
+- `cfDescriptionParts` now recognizes the first complete direction word and strips the optional to/from prefix. It feeds live form inference, save validation and workbook import.
+- `xCfDescDirection` and `xCfDescPerson` generate matching native Excel formulas. Full prefix matches take precedence over short ones; preserve raw name spacing where possible. Fresh exports contain the formulas and all existing validation rules. Workbook rows whose formula cells are overwritten still need manual inputs or a fresh export.
+- Existing workbook import can resolve shorthand using the updated parser, but re-export an Excel file to upgrade the sheet's live formulas.
+- Only `www/index.html`, `www/sw.js` and `README.md` changed. All 34 required files are retained. No new visible worksheet, new category, dependency, signing change or migration is needed.
+
+Verification: 52/52 targeted checks passed. A real exported workbook was edited and recalculated in LibreOffice without formula caches. Short and long phrases, repeated spaces, mixed case, bare names with an explicit direction, a double-space person name, a non-Cashflow description and blank rows all behaved correctly. The Cashflow report showed Ram's net balance of 4,500 and all nine transactions were successfully reimported. The project source verifier passed. Native Microsoft Excel and physical Android testing were not performed.
+
+Full regression: 215/215 checks passed on this build.
