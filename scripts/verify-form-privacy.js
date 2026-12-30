@@ -20,6 +20,45 @@ vm.createContext(ctx);vm.runInContext(src,ctx);
  refreshCats=()=>{};cfToggle=()=>{};clearDriveSession=()=>{};pauseNativeCapture=async()=>true;updateAmountPreview=()=>{};
  const markupField=(id)=>[...body.matchAll(/<input\\b[^>]*>/g)].map(m=>m[0]).find(t=>t.includes('id="'+id+'"'));
  authSet({mode:'guest',profileDone:1});localStorage.setItem('rfm_tx_group_date','1');
+ {
+  S=sampleLedger();
+  const old='Food & Dining',name="Meals & Snacks",month=today().slice(0,7);
+  const c=S.categories.find(x=>x.name===old);
+  Object.assign(c,{budget:4000,monthly:true,monthlyDay:1,monthlyLast:month});
+  S.pending=[{category:old,app:'Monthly',merchant:old,rec:old+'|'+month,type:'Expense'},{category:old,merchant:old,type:'Expense'}];
+  const original=S.transactions[1].description,net=agg(S.transactions).net;
+  catForm(old);
+  check(!markupField('c_name').includes('disabled')&&markupField('c_name').includes('Food &amp; Dining'),'Settings category name is editable');
+  const fields={c_name:old,c_kind:'Expense',c_bud:'4000',c_day:'1',c_mon:''};
+  for(const [id,value] of Object.entries(fields))nodes.set(id,{value,checked:id==='c_mon'});
+  for(const invalid of ['  ','  oThEr ','cashFLOW','__edit']){
+    $('c_name').value=invalid;saveCat(old);
+    check(c.name===old&&S.transactions[1].category===old&&S.pending[0].category===old,'reject invalid rename '+invalid);
+  }
+  ui.f.cat=old;desktopNav.views.set(99,{state:{f:{cat:old}}});
+  const option={value:old,textContent:old},select={options:[option],dataset:{previous:old}};
+  sheetDrafts.set('tx:0',{node:{querySelectorAll:sel=>sel.includes('#f_cat')?[select]:[],querySelector:()=>null}});
+  $('c_name').value=' '+name+' ';saveCat(old);
+  check(option.value===name&&option.textContent===name&&select.dataset.previous===name,'parked transaction dropdown follows renamed category');
+  sheetDrafts.delete('tx:0');
+  check(c.name===name&&S.transactions[1].category===name&&S.pending.every(p=>p.category===name),'Settings rename updates category, transactions and Inbox');
+  check(c.budget===4000&&c.monthly&&c.monthlyDay===1&&c.monthlyLast===month&&S.pending[0].rec===name+'|'+month&&S.pending[0].merchant===name,'budget, repeat date and monthly identity retained');
+  check(S.pending[1].merchant===old&&S.transactions[1].description===original&&agg(S.transactions).net===net&&S.transactions[3].category===CF_NAME,'merchant text, notes, totals and Cashflow unaffected');
+  check(ui.f.cat===name&&desktopNav.views.get(99).state.f.cat===name,'current and desktop Back filters follow category rename');
+  check(JSON.parse(localStorage.getItem(KEY)).transactions[1].category===name,'rename persisted');
+  c.monthlyLast='';check(recurSweep()===0&&S.pending.length===2,'no duplicate recurring Inbox item after rename');
+  nodes.set('cat_manage_name',{value:name.toUpperCase()});nodes.set('cat_manage_kind',{value:'Expense'});
+  ui.customReturn={form:{type:'Expense',category:name}};catQuickEdit(name);
+  check(c.name===name.toUpperCase()&&ui.customReturn.form.category===c.name&&S.pending[0].rec===c.name+'|'+month,'transaction editor accepts case-only rename and refreshes draft');
+  $('cat_manage_name').value='Other';catQuickEdit(c.name);
+  check(c.name===name.toUpperCase(),'transaction editor blocks duplicate names');
+  S.categories=[{name:'Salary',kind:'Income',budget:0}];S.salary=[{...SAL_BLANK,ym:ymPrev(),basic:12345}];
+  S.settings.salaryToTxn=true;S.salTxnFrom=ymPrev();S.salTxnDone=[];
+  $('c_name').value='Paycheck';$('c_kind').value='Income';saveCat('Salary');
+  check(S.transactions.some(t=>t.salYm===ymPrev()&&t.category==='Paycheck')&&!S.categories.some(c=>c.name==='Salary'),'automatic salary entries use renamed income category');
+  for(const id of [...Object.keys(fields),'cat_manage_name','cat_manage_kind'])nodes.delete(id);
+  ui.customReturn=null;ui.f.cat='';desktopNav.views.clear();
+ }
  S=sampleLedger();S.settings.name='Previous guest';S.customLists={people:['Private Person'],payments:['Private Payment']};S.categories.push({name:'Private Category',kind:'Expense',budget:0});save(false);
  txForm(0);const a=markupField('f_amt'),firstName=a.match(/name="([^"]+)"/)[1]; 
  check(a.includes('autocomplete="off"')&&a.includes('type="text"')&&a.includes('value=""'),'new amount field empty and remains text calculator input');
