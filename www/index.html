@@ -52,7 +52,7 @@
 })();
 </script>
 <meta name="theme-color" content="#f3f6fb">
-<meta name="build" content="local-21de4fdc0f07">
+<meta name="build" content="local-337487ee360a">
 <title>Finance Ledger</title>
 <link rel="manifest" href="./manifest.json">
 <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png?brand=189ac04e18ac">
@@ -128,8 +128,8 @@ table tr:last-child td{border-bottom:none}
 table.year.compact td{padding:1px 10px;font-size:11px;line-height:1.25}table.year.compact th{padding:3px 10px;font-size:9px}
 table.year td{font-family:var(--mono)}table.year td:first-child{font-family:var(--sans);font-weight:600}
 .pill{display:inline-block;border-radius:999px;font-weight:700;white-space:nowrap}
-.pill.Income,.pill.Received{background:var(--green-tint);color:var(--green)}
-.pill.Expense,.pill.Given{background:var(--red-tint);color:var(--red)}
+.pill.Income,.pill.Given{background:var(--green-tint);color:var(--green)}
+.pill.Expense,.pill.Received{background:var(--red-tint);color:var(--red)}
 .pill.Investment{background:var(--purple-tint);color:var(--purple)}
 @media (max-width:640px){table td,table th{padding:8px 7px}.trunc{max-width:130px}}   /* every column stays on every screen size; wide tables scroll sideways inside their card */
 .trunc{max-width:190px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -580,11 +580,14 @@ function cfResolveFields(description,direction,person,checkConflict=true){
    Every Given / Received entry is ONE real row of S.transactions:  {..., type:'Cashflow', category:'Cashflow', cf:'Given'|'Received', name:'Person', amount:+given / -received}
    so Dashboard, Transactions and the Excel export see every real entry on its own date. The Cashflow tab is only a second window on the same rows
    (S.lending below is a live view of the rows that have cf set; editing it edits the Transactions row). Totals are the same as before: sum = given - received. */
-const cfAmt = t => t.cf === 'Given' ? t.amount : -t.amount;
+const cfAmt = t => Math.abs(t.amount);
+const cfSigned = t => t.cf==='Received' ? -cfAmt(t) : cfAmt(t);
+const cfMoney = n => cfNetSide(n)===0 ? money(0) : money(n);
+const cfStatus = n => cfNetSide(n)>0?'owes you':cfNetSide(n)<0?'you owe':'settled';
 function cfFix(t){ t.type = 'Cashflow'; t.category = CF_NAME; t.description = (t.cf === 'Given' ? 'Given to ' : 'Received from ') + (t.name || ''); }
 function cfRow(l, id){
   const t = {id, date:l.date, description:'', type:'Cashflow', category:CF_NAME, payment:l.payment || '', notes:l.notes || '', amount:0, cf:l.type === 'Received' ? 'Received' : 'Given', name:String(l.name || '')};
-  t.amount = t.cf === 'Given' ? l.amount : -l.amount; cfFix(t); return t;
+  t.amount = t.cf === 'Given' ? Math.abs(l.amount) : -Math.abs(l.amount); cfFix(t); return t;
 }
 class CfView {   // what the Cashflow tab sees: id, date, name, type (Given/Received), amount (always as entered), notes - reads and writes go straight to the Transactions row
   constructor(t){ Object.defineProperty(this, '_t', {value:t}); }
@@ -592,7 +595,7 @@ class CfView {   // what the Cashflow tab sees: id, date, name, type (Given/Rece
   get date(){ return this._t.date; }          set date(v){ this._t.date = v; }
   get name(){ return this._t.name; }          set name(v){ this._t.name = String(v); cfFix(this._t); }
   get type(){ return this._t.cf; }            set type(v){ const a = cfAmt(this._t); this._t.cf = v === 'Received' ? 'Received' : 'Given'; this._t.amount = this._t.cf === 'Given' ? a : -a; cfFix(this._t); }
-  get amount(){ return cfAmt(this._t); }      set amount(v){ this._t.amount = this._t.cf === 'Given' ? v : -v; }
+  get amount(){ return cfAmt(this._t); }      set amount(v){ this._t.amount = this._t.cf === 'Given' ? Math.abs(v) : -Math.abs(v); }
   get notes(){ return this._t.notes; }        set notes(v){ this._t.notes = v; }
 }
 function attachLending(d){
@@ -602,7 +605,7 @@ function attachLending(d){
   return d;
 }
 function cfSet(t, rec){   // rec = what was typed: date, name, type Given|Received, amount (as entered), notes, payment
-  t.date = rec.date; t.name = rec.name; t.cf = rec.type === 'Received' ? 'Received' : 'Given'; t.amount = t.cf === 'Given' ? rec.amount : -rec.amount;
+  t.date = rec.date; t.name = rec.name; t.cf = rec.type === 'Received' ? 'Received' : 'Given'; t.amount = t.cf === 'Given' ? Math.abs(rec.amount) : -Math.abs(rec.amount);
   t.notes = rec.notes || ''; t.payment = rec.payment || ''; cfFix(t); return t;
 }
 function cfAdd(rec){   // new Cashflow entry = new row in Transactions
@@ -626,6 +629,7 @@ const newFieldEpoch=()=>Date.now().toString(36)+'_'+Math.random().toString(36).s
 let fieldEpoch=newFieldEpoch(),fieldSerial=0;
 const privateInputName=()=>`fl_${fieldEpoch}_${++fieldSerial}`;
 function resetLedgerUi(tab='home'){
+  clearDesktopNav();
   stopGuideSetup();clearTimeout(welcomeNextTimer);welcomeNextTimer=null;
   Object.keys(ui).forEach(k=>delete ui[k]);Object.assign(ui,freshLedgerUi(),{tab});
   fieldEpoch=newFieldEpoch();fieldSerial=0;
@@ -873,7 +877,10 @@ function today(){ const d=new Date();return d.getFullYear()+'-'+String(d.getMont
 const niceDate = iso => { const d = new Date(iso+'T00:00:00'); return isNaN(d) ? '—' : d.toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'numeric'}); };
 const yr = t => +t.date.slice(0,4), mo = t => +t.date.slice(5,7);
 const cls = n => n >= 0 ? 'pos' : 'neg';
-function amtCell(t){ const neg = t.amount < 0; const base = t.type==='Income' ? 1 : -1; const sign = t.type==='Investment' ? '▸' : ((neg ? -base : base) > 0 ? '+' : '−'); const c = t.type==='Investment' ? 'warn' : ((neg ? -base : base) > 0 ? 'pos' : 'neg'); return `<td class="r mono ${c}">${sign}${money(Math.abs(t.amount))}${matchedExpression(t.amountExpression,t.cf==='Received'?-t.amount:t.amount) ? `<small style="display:block;font-size:11px;font-weight:400;color:var(--muted,inherit);white-space:normal">${esc(t.amountExpression)} = ${esc(String(parseAmountExpression(t.amountExpression)))}</small>` : ''}</td>`; }
+function amtCell(t){ if(t.type==='Cashflow'){
+  const n=cfSigned(t),expr=matchedExpression(t.amountExpression,cfAmt(t));
+  return `<td class="r mono ${cls(n)}">${cfMoney(n)}${expr?`<small style="display:block;font-size:11px;color:var(--muted)">${esc(expr)} = ${esc(String(parseAmountExpression(expr)))}</small>`:''}</td>`;
+} const neg = t.amount < 0; const base = t.type==='Income' ? 1 : -1; const sign = t.type==='Investment' ? '▸' : ((neg ? -base : base) > 0 ? '+' : '−'); const c = t.type==='Investment' ? 'warn' : ((neg ? -base : base) > 0 ? 'pos' : 'neg'); return `<td class="r mono ${c}">${sign}${money(Math.abs(t.amount))}${matchedExpression(t.amountExpression,t.cf==='Received'?-t.amount:t.amount) ? `<small style="display:block;font-size:11px;font-weight:400;color:var(--muted,inherit);white-space:normal">${esc(t.amountExpression)} = ${esc(String(parseAmountExpression(t.amountExpression)))}</small>` : ''}</td>`; }
 function toast(m){
   const t=$('toast');
   const bars = [document.getElementById('selBar'), document.getElementById('pendingBulkBar')];
@@ -888,7 +895,7 @@ function agg(list){   // Balance = Income - Expense - Investment - Cashflow   (C
   let income=0, expense=0, inv=0, given=0, rcvd=0;
   for (const t of list){
     if (t.type==='Income') income+=t.amount; else if (t.type==='Expense') expense+=t.amount; else if (t.type==='Investment') inv+=t.amount;
-    else if (t.type==='Cashflow'){ if (t.cf==='Received') rcvd-=t.amount; else given+=t.amount; }
+    else if (t.type==='Cashflow'){ if (t.cf==='Received') rcvd+=cfAmt(t); else given+=cfAmt(t); }
   }
   const cash = given-rcvd, net = income-expense-inv-cash;
   return {income, expense, inv, cash, given, rcvd, net, rate: income>0 ? net/income : 0, count:list.length};
@@ -909,6 +916,22 @@ function niceScale(min, max){
   const step = [1,2,2.5,5,10].map(m=>m*pow).find(s=>s>=rough);
   return {lo: Math.floor(min/step)*step, hi: Math.ceil(max/step)*step, step};
 }
+function toggleTrend(button){
+  const chart=button.closest('.trend'),key=chart.dataset.period,n=+button.dataset.series;
+  const state=ui.hiddenSeries||{},mask=(state[key]||0)^(1<<n);
+  if(mask===15)return;
+  ui.hiddenSeries=state;
+  state[key]=mask;
+  chart.querySelectorAll('[data-series]').forEach(el=>{
+    const bit=1<<Number(el.dataset.series),on=!(bit&mask);
+    if(el.matches('button')){
+      el.setAttribute('aria-pressed',String(on));
+      el.disabled=on&&(mask|bit)===15;
+    }else el.style.display=on?'':'none';
+  });
+  chart.querySelector('svg').dataset.mask=String(mask);
+  $('charttip')?.classList.remove('on');
+}
 function chartSvg(labels, bars, lines, o={}){
   // __define-ocg__: bars use the left axis and line series use a separate right axis.
   const W = innerWidth >= 1100 ? 960 : innerWidth >= 760 ? 760 : innerWidth >= 520 ? 520 : 360, H = o.h || 210;
@@ -920,6 +943,15 @@ function chartSvg(labels, bars, lines, o={}){
   const yLine = v => T + (ls.hi - v) / (ls.hi - ls.lo) * (H - T - B);
   const slot = (W - L - R) / labels.length, n = Math.max(1, bars.length);
   const bw = Math.min(W>=760 ? 24 : 16, slot * 0.8 / n);
+  const mask=ui.hiddenSeries?.[o.period]||0;
+  const series=j=>'data-series="'+j+'"'+(mask&(1<<j)?' style="display:none"':'');
+  function point(s,i){
+    const year=o.year||Number(labels[i]),month=o.year?i+1:'';
+    const attrs=dashboardDrillAttrs(year,month,s.type||'');
+    if(!attrs)return '';
+    const text=s.name+' · '+dashboardDrillPeriod(year,month)+' · '+money(s.data[i]);
+    return attrs+' aria-label="'+esc(text)+'"';
+  }
   let g = '';
   for (let v = bs.lo; v <= bs.hi + bs.step/2; v += bs.step){
     g += `<line x1="${L}" x2="${W-R}" y1="${yBar(v)}" y2="${yBar(v)}" stroke="#F0EBDD"/><text x="${L-5}" y="${yBar(v)+3}" font-size="${W>=760?11:9}" text-anchor="end">${kfmt(v)}</text>`;
@@ -934,42 +966,48 @@ function chartSvg(labels, bars, lines, o={}){
     const cx = L + slot*i + slot/2, x0 = cx - bw*n/2;
     bars.forEach((s,j) => {
       const v = s.data[i], top = Math.min(yBar(v), yBar(0)), h = Math.abs(yBar(v)-yBar(0));
-      g += `<rect x="${x0+bw*j}" y="${top}" width="${Math.max(1,bw-1)}" height="${Math.max(h,0)}" rx="3" fill="${s.color}"/>`;
+      const action=point(s,i);
+      g += `<rect ${series(j)} ${action} x="${x0+bw*j}" y="${top}" width="${Math.max(1,bw-1)}" height="${Math.max(h,action?2:0)}" rx="3" fill="${s.color}"/>`;
     });
     if (!o.every || i % o.every === 0) g += o.rot ? `<text transform="translate(${cx+3},${H-B+10}) rotate(-45)" font-size="9" text-anchor="end">${esc(lb)}</text>`
                : `<text x="${cx}" y="${H-8}" font-size="${W>=760?11:9.5}" text-anchor="middle">${esc(lb)}</text>`;
   });
-  lines.forEach(s => {
+  lines.forEach((s,j) => {
     const pts = s.data.map((v,i) => [L + slot*i + slot/2, yLine(v)]);
-    g += `<polyline fill="none" stroke="${s.color}" stroke-width="2" ${s.dash?'stroke-dasharray="6 4"':''} points="${pts.map(p=>p.join(',')).join(' ')}"/>`;
-    pts.forEach((p,i) => g += `<circle cx="${p[0]}" cy="${p[1]}" r="${labels.length>24?1.8:2.8}" fill="${s.color}"/>`);
+    g += `<polyline ${series(bars.length+j)} pointer-events="none" fill="none" stroke="${s.color}" stroke-width="2" ${s.dash?'stroke-dasharray="6 4"':''} points="${pts.map(p=>p.join(',')).join(' ')}"/>`;
+    pts.forEach((p,i) => g += `<circle ${series(bars.length+j)} ${point(s,i)} cx="${p[0]}" cy="${p[1]}" r="${labels.length>24?2:3.5}" stroke="transparent" stroke-width="5" fill="${s.color}"/>`);
   });
   const tip = labels.map((lb, i) => ({h: lb, r: [...bars, ...lines].map(s => [s.name, s.color, money(s.data[i])])}));
-  g += `<rect class="hl" x="0" y="${T}" width="${slot}" height="${H-T-B}" fill="#B8862E" opacity="0"/>`;
-  const legend = [...bars, ...lines].map(s => `<span><i style="background:${s.color};${lines.includes(s)?'width:18px;height:3px;vertical-align:3px':''}"></i>${esc(s.name)}</span>`).join('');
-  return `<svg class="chart" viewBox="0 0 ${W} ${H}" data-l="${L}" data-r="${R}" data-tt="${esc(JSON.stringify(tip))}" role="img" aria-label="${esc(o.label||'Chart')}">${g}</svg><div class="legend">${legend}</div>`;
+  g += `<rect class="hl" pointer-events="none" x="0" y="${T}" width="${slot}" height="${H-T-B}" fill="#B8862E" opacity="0"/>`;
+  const legend = [...bars, ...lines].map((s,j) => `<button type="button" data-series="${j}" aria-pressed="${!(mask&(1<<j))}" ${(mask|(1<<j))===15?'disabled':''} title="Show or hide ${esc(s.name)}" onclick="toggleTrend(this)"><i style="background:${s.color};${lines.includes(s)?'width:18px;height:3px;vertical-align:3px':''}"></i>${esc(s.name)}</button>`).join('');
+  return `<div class="trend" data-period="${o.period}"><svg class="chart" data-mask="${mask}" viewBox="0 0 ${W} ${H}" data-l="${L}" data-r="${R}" data-tt="${esc(JSON.stringify(tip))}" role="group" aria-label="${esc(o.label||'Chart')}">${g}</svg><div class="legend">${legend}</div></div>`;
 }
 
 /* Identical series, colors and dimensions for both financial trend charts. */
-function financeTrendChart(labels, periods, label){
+function financeTrendChart(labels, periods, label,year=0){
   return chartSvg(labels, [
-    {name:'Income',color:COL.income,data:periods.map(a=>a.income)},
-    {name:'Expenses',color:COL.expense,data:periods.map(a=>a.expense)},
-    {name:'Investment',color:COL.invest,data:periods.map(a=>a.inv)}
-  ], [{name:'Balance',color:COL.savings,data:periods.map(a=>a.net)}], {h:210,label});
+    {name:'Income',type:'Income',color:COL.income,data:periods.map(a=>a.income)},
+    {name:'Expenses',type:'Expense',color:COL.expense,data:periods.map(a=>a.expense)},
+    {name:'Investment',type:'Investment',color:COL.invest,data:periods.map(a=>a.inv)}
+  ], [{name:'Balance',color:COL.savings,data:periods.map(a=>a.net)}], {h:210,label,year,period:year?'monthly':'annual'});
 }
 
 /* A shared vertical list: expenses grow from the left, signed net balances use a zero marker. */
-function categoryBarList(items, signed=false, year=ui.year){
-  if (!items.length) return '<div class="empty">'+(signed?'Nothing to show yet.':'No expenses recorded for this year yet.')+'</div>';
-  const maxP = Math.max(0, ...items.map(i=>i[1])), maxN = signed ? Math.max(0, ...items.map(i=>-i[1])) : 0;
+function categoryBarList(items, allTime=false, year=ui.year){
+  if (!items.length) return '<div class="empty">'+(allTime?'Nothing to show yet.':'No expenses recorded for this year yet.')+'</div>';
+  // Show outflows as positive. Only the all-time input uses the balance convention.
+  if (allTime) items = items.map(([name,net])=>[name,-net]);
+  const maxP = Math.max(0, ...items.map(i=>i[1])), maxN = Math.max(0, ...items.map(i=>-i[1]));
   const span = (maxP + maxN) || 1, zero = maxN / span * 100;
-  const label = signed ? 'Net balance' : 'Expenses';
+  const label = allTime ? 'Net outflow' : 'Expenses';
   return `<ul class="fl-category-list">${items.map(([n,v]) => {
-    const color = signed && v>=0 ? COL.income : COL.expense;
-    const width = Math.abs(v)/span*100, left = signed && v<0 ? Math.max(0,zero-width) : zero;
-    return `<li class="hbar-row" data-tt="${esc(JSON.stringify({h:n,r:[[label,color,money(v)]]}))}"><div class="fl-category-drill" ${dashboardDrillAttrs(signed?'':year,'',signed?'':'Expense',n)}><div class="rowline"><span>${esc(n)}</span><b class="${signed?cls(v):'neg'}">${money(v)}</b></div>
-    <div class="bar" aria-hidden="true" style="position:relative"><i style="position:absolute;top:0;left:${left}%;width:${width}%;background:${color}"></i>${signed && maxN>0 ? `<u style="position:absolute;top:0;bottom:0;left:${zero}%;width:1px;background:var(--muted);opacity:.6"></u>` : ''}</div></div></li>`;
+    const lending = allTime && n===CF_NAME;
+    const color = (lending ? v>0 : v<0) ? COL.income : COL.expense;
+    const display = lending ? cfMoney(v) : money(v);
+    const metric = lending ? 'Given − received' : label;
+    const width = Math.abs(v)/span*100, left = v<0 ? Math.max(0,zero-width) : zero;
+    return `<li class="hbar-row" data-tt="${esc(JSON.stringify({h:n,r:[[metric,color,display]]}))}"><div class="fl-category-drill" ${dashboardDrillAttrs(allTime?'':year,'',allTime?'':'Expense',n)}><div class="rowline"><span>${esc(n)}</span><b class="${cls(lending?v:-v)}">${display}</b></div>
+    <div class="bar" aria-hidden="true" style="position:relative"><i style="position:absolute;top:0;left:${left}%;width:${width}%;background:${color}"></i>${maxP>0 && maxN>0 ? `<u style="position:absolute;top:0;bottom:0;left:${zero}%;width:1px;background:var(--muted);opacity:.6"></u>` : ''}</div></div></li>`;
   }).join('')}</ul>`;
 }
 function delta(cur, prev, upGood, label){
@@ -993,7 +1031,8 @@ function delta(cur, prev, upGood, label){
       const vx = (e.clientX - box.left) / box.width * vb.width, slot = (vb.width - L - R) / list.length;
       if (vx < L - 4 || vx > vb.width - R + 4){ if (last) hide(); return; }
       const i = Math.max(0, Math.min(list.length - 1, Math.floor((vx - L) / slot)));
-      d = list[i]; const hl = host.querySelector('.hl');
+      if(e.target.closest('text')){hide();return;}
+      d = list[i];d.r=d.r.filter((_,j)=>!(Number(host.dataset.mask)&(1<<j)));const hl = host.querySelector('.hl');
       if (hl){ hl.setAttribute('x', L + slot * i); hl.setAttribute('opacity', 0.1); }
     } else d = JSON.parse(host.dataset.tt);
     const t = el(); t.innerHTML = `<b>${esc(d.h)}</b>` + d.r.map(r => `<div><i style="background:${esc(r[1])}"></i>${esc(r[0])}<span>${esc(r[2])}</span></div>`).join('');
@@ -1046,11 +1085,13 @@ function flDesktopSidebarHtml(){
   const tabs=TABS.filter(([k])=>(k!=='lending'||cashflowOn())&&(k!=='inbox'||cardsOn())&&(k!=='salary'||salaryOn()));
   const badge=k=>k==='inbox'&&S.pending.length?`<span class="bdg">${S.pending.length}</span>`:'';
   const syncMark='<span class="google-nav-light" data-google-light role="img" aria-label="Google connection status"></span><span class="google-nav-sync" data-google-sync data-state="unknown">–</span>';
+  const previous=desktopPrevious();
+  const back=previous?'<button type="button" class="fl-side-link fl-back" title="Back to '+esc(TABS.find(t=>t[0]===previous.tab)?.[1]||'previous view')+'" aria-label="Back" onclick="desktopBack()"><span class="nav-ic" aria-hidden="true">←</span><span class="nav-label">Back</span></button>':'';
   const side=tabs.map(([k,l,ic])=>`<button type="button" class="fl-side-link ${ui.tab===k?'on':''}" aria-label="${esc(l)}" title="${esc(l)}" ${ui.tab===k?'aria-current="page"':''} onclick="go('${k}')"><span class="nav-ic" aria-hidden="true">${ic}${k==='settings'?syncMark:''}</span><span class="nav-label">${l}</span>${badge(k)}</button>`).join('');
   const avatar=profileSvg(esc(profileLetter)).replace(/pa(Bg|Gold|Blue)/g,'pc$1');
   const profile=`<button type="button" class="fl-side-profile" onclick="go('settings')" aria-label="Open profile settings" title="${esc(profileName)}"><span class="profile-icon">${avatar}</span><span class="fl-profile-copy"><span class="profile-name">${esc(profileName)}</span><small>Profile &amp; settings</small></span></button>`;
   const expanded=flSidebarExpanded();
-  return `<div class="fl-desktop-sidebar"><div class="fl-sidebar-top"><div class="fl-nav-brand"><button type="button" data-fl-sidebar-toggle class="fl-logo-toggle" aria-pressed="${expanded}" aria-label="Keep sidebar open" title="${expanded?'Unpin sidebar':'Pin sidebar open'}" onclick="flSidebarToggle()"><img src="${APP_ICON}" alt=""></button><span>Finance<span>Ledger</span></span></div></div><div class="fl-side-items">${side}</div><div class="fl-sidebar-footer">${profile}</div></div>`;
+  return `<div class="fl-desktop-sidebar"><div class="fl-sidebar-top"><div class="fl-nav-brand"><button type="button" data-fl-sidebar-toggle class="fl-logo-toggle" aria-pressed="${expanded}" aria-label="Keep sidebar open" title="${expanded?'Unpin sidebar':'Pin sidebar open'}" onclick="flSidebarToggle()"><img src="${APP_ICON}" alt=""></button><span>Finance<span>Ledger</span></span></div></div><div class="fl-side-items">${back}${side}</div><div class="fl-sidebar-footer">${profile}</div></div>`;
 }
 function tabsHtml(){return auditTabsHtml()+flDesktopSidebarHtml();}
 function render(){
@@ -1087,7 +1128,53 @@ function rescue(e){
 }
 function rescueSave(){ let raw = ''; try { raw = localStorage.getItem(KEY) || JSON.stringify(S); } catch(e){ raw = JSON.stringify(S); } download('finance_ledger_data_' + today() + '.json', raw, 'application/json'); }
 function rescueReset(){ if (!confirm('Delete everything stored in this browser and start with an empty ledger? Download your data first if you want a copy.')) return; S=seedState();if(!save())return;clearSheetDrafts();purgeLedgerBackups();resetLedgerUi();render(); }
+// Keep filters and positions in memory only. Browser history holds a numeric key.
+const desktopNav={views:new Map(),next:0,current:null};
+function clearDesktopNav(){desktopNav.views.clear();desktopNav.current=null;}
+function rememberDesktopView(){
+  const view=desktopNav.views.get(desktopNav.current);
+  if(!view)return;
+  const keys=['year','month','homeDetails','hiddenSeries','f','sort','limit','cf','csort','climit','cfPeopleSort','cc','ccsort','cclimit','salFy'];
+  view.state=Object.fromEntries(keys.map(k=>[k,ui[k]&&typeof ui[k]==='object'?JSON.parse(JSON.stringify(ui[k])):ui[k]]));
+  view.y=window.scrollY||0;
+  view.offsets=Array.from(document.querySelectorAll('#view .tscroll'),e=>[e.scrollLeft,e.scrollTop]);
+}
+function desktopVisit(t){
+  if(!window.matchMedia||!matchMedia('(min-width:760px) and (hover:hover) and (pointer:fine)').matches||isNative()||history.state?.sheet)return false;
+  if(ui.tab===t)return true;
+  try{
+    if(!desktopNav.views.has(desktopNav.current)||history.state?.ledgerView!==desktopNav.current){
+      const id=++desktopNav.next;
+      history.replaceState({tab:ui.tab,ledgerView:id},'');
+      desktopNav.current=id;desktopNav.views.set(id,{tab:ui.tab});
+    }
+    rememberDesktopView();
+    const id=++desktopNav.next;
+    history.pushState({tab:t,ledgerView:id},'');
+    desktopNav.views.set(id,{tab:t,prev:desktopNav.current});desktopNav.current=id;
+    if(desktopNav.views.size>60)desktopNav.views.delete(desktopNav.views.keys().next().value);
+    return true;
+  }catch(_){clearDesktopNav();return false;}
+}
+function desktopPrevious(){return desktopNav.views.get(desktopNav.views.get(desktopNav.current)?.prev);}
+function desktopBack(){
+  if($('sheet')){closeSheet(true);return;}
+  if(!$('lockscr')&&!$('gate')&&desktopPrevious()&&history.state?.ledgerView===desktopNav.current)history.back();
+}
+function desktopRestore(id){
+  const view=desktopNav.views.get(id);
+  if(!view||desktopNav.current===id)return false;
+  rememberDesktopView();desktopNav.current=id;
+  Object.assign(ui,view.state||{},{tab:view.tab});
+  render();
+  document.querySelectorAll('#view .tscroll').forEach((e,i)=>{const pos=view.offsets?.[i];if(pos){e.scrollLeft=pos[0];e.scrollTop=pos[1];}});
+  scrollTo(0,view.y||0);
+  return true;
+}
 function go(t){
+  if(desktopVisit(t)){
+    ui.tab=t;ui.limit=100;ui.climit=100;render();scrollTo(0,0);return;
+  }
   const inTab = !!(history.state && history.state.tab && history.state.tab !== 'home');
   if (t === 'home' && inTab){ history.back(); return; }          // the popstate handler below shows the Dashboard
   ui.tab=t; ui.limit=100; ui.climit=100;
@@ -1129,11 +1216,13 @@ function dashboardDrillPeriod(year='',month='',through=''){
   return through ? 'through '+niceDate(through) : year ? (month ? MONTHS[+month-1]+' '+year : String(year)) : 'all years';
 }
 function dashboardDrillAttrs(year='',month='',type='',cat='',through='',direction='',native=false){
+  if(drillIndex&&!(through?drillIndex.first.get(type)<=through:drillIndex.keys.has([year,month,type,direction].join('/'))))return '';
   const period=dashboardDrillPeriod(year,month,through);
   const title='View '+(direction ? direction+' cashflow' : type || 'all')+' transactions · '+period+(cat?' · '+cat:'');
   return `data-fl-drill ${native?'':'role="button" tabindex="0" '}title="${esc(title)}" data-drill-year="${esc(year)}" data-drill-month="${esc(month)}" data-drill-type="${esc(type)}" data-drill-cat="${esc(cat)}" data-drill-through="${esc(through)}" data-drill-direction="${esc(direction)}" onclick="dashboardDrill(this)"${native?'':' onkeydown="dashboardDrillKey(event,this)"'}`;
 }
 function dashboardDrill(el){
+  $('charttip')?.classList.remove('on');
   const {drillYear='',drillMonth='',drillType='',drillCat='',drillThrough='',drillDirection=''}=el.dataset;
   // Replace, not merge, so stale search, dates, direction, person, category and selected rows cannot affect this drilldown.
   ui.f={year:String(drillYear),month:String(drillMonth),type:TX_FILTER_TYPES.includes(drillType)?drillType:'',cat:String(drillCat),q:'',person:''};
@@ -1148,6 +1237,7 @@ function dashboardPeriodEnd(year,month=12){
 // Native buttons inside table cells retain table semantics and standard keyboard activation.
 function dashboardCell(label,value,classes,year='',month='',type='',through='',direction=''){
   const a=dashboardDrillAttrs(year,month,type,'',through,direction,true);
+  if(!a)return `<td class="${classes}">${esc(value)}</td>`;
   return `<td class="fl-table-drill-cell${classes?' '+classes:''}"><button type="button" class="fl-table-drill" ${a} aria-label="${esc(label+': '+value+' · '+dashboardDrillPeriod(year,month,through))}">${esc(value)}</button></td>`;
 }
 function dashboardSummaryRow(a,year,month,label,running,selected){
@@ -1155,7 +1245,7 @@ function dashboardSummaryRow(a,year,month,label,running,selected){
     ${dashboardCell('Income',money(a.income),'r',year,month,'Income')}
     ${dashboardCell('Expense',money(a.expense),'r',year,month,'Expense')}
     ${dashboardCell('Investment',money(a.inv),'r',year,month,'Investment')}
-    ${dashboardCell('Cashflow',money(a.cash),'r',year,month,'Cashflow')}
+    ${dashboardCell('Cashflow',cfMoney(a.cash),'r',year,month,'Cashflow')}
     ${dashboardCell('Balance',money(a.net),'r '+cls(a.net),year,month)}
     ${dashboardCell('Overall balance',money(running),'r '+cls(running),'','','',dashboardPeriodEnd(year,month||12))}</tr>`;
 }
@@ -1163,8 +1253,8 @@ function dashboardCashflowRow(a,year,running,selected){
   return `<tr class="${selected?'current':''}">${dashboardCell('Year',year,'',year,'','Cashflow')}
     ${dashboardCell('Given',money(a.given),'r',year,'','Cashflow','','Given')}
     ${dashboardCell('Received',money(a.rcvd),'r',year,'','Cashflow','','Received')}
-    ${dashboardCell('Net (given − received)',money(a.cash),'r fl-table-net',year,'','Cashflow')}
-    ${dashboardCell('Running net',money(running),'r','','','Cashflow',dashboardPeriodEnd(year))}</tr>`;
+    ${dashboardCell('Net (given − received)',cfMoney(a.cash),'r fl-table-net',year,'','Cashflow')}
+    ${dashboardCell('Running net',cfMoney(running),'r','','','Cashflow',dashboardPeriodEnd(year))}</tr>`;
 }
 function dashboardDrillKey(event,el){
   if(event.key==='Enter'||event.key===' '){event.preventDefault();if(!event.repeat)dashboardDrill(el);}
@@ -1178,12 +1268,43 @@ function welcomeCard(){
       <button class="loadbtn light" onclick="exportXlsx(true)">📄 Download sample Excel template</button></p>
     <input id="imp2" type="file" accept=".xlsx,.xlsm,.json,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden onchange="restoreFile(this.files[0]);this.value=''"></div>`;
 }
+function overviewInsights(y,months,cats,year){
+  const peak=months.reduce((best,m,i)=>m.expense>0&&(best<0||m.expense>months[best].expense)?i:best,-1);
+  const [name,spent]=cats[0]||[];
+  const rows=[];
+  if(spent>0)rows.push(`<div ${dashboardDrillAttrs(y,'','Expense',name)}><span>Top expense category</span><b>${esc(name)} · ${esc(money(spent))}</b></div>`);
+  if(peak>=0)rows.push(`<div ${dashboardDrillAttrs(y,peak+1,'Expense')}><span>Highest spending month</span><b>${MONTHS[peak]} · ${esc(money(months[peak].expense))}</b></div>`);
+  if(!rows.length)return `<p class="ov-empty">${year.count?'No positive net expenses':'No transactions'} recorded for ${y}.</p>`;
+  return rows.join('');
+}
+function overviewRatio(a){
+  const ratio=a.income>0?a.expense/a.income:null;
+  return `<div class="ov-ratios"><div>Expense-to-income <strong>${ratio===null?'—':pct(ratio)}</strong></div><div class="ov-track"><i style="width:${Math.max(0,Math.min(100,(ratio||0)*100))}%"></i></div><div>Savings rate <strong>${a.income>0?pct(a.rate):'—'}</strong></div></div>`;
+}
+const overviewCount=n=>n+' transaction'+(n===1?'':'s');
+// Build once per dashboard render, including periods whose entries cancel out.
+let drillIndex=null;
 function vHome(){
+  const keys=new Set(),first=new Map();
+  for(const t of S.transactions){
+    const y=yr(t),m=mo(t);
+    for(const type of ['',t.type]){
+      if(!first.has(type)||first.get(type)>t.date)first.set(type,t.date);
+      for(const period of ['/',y+'/',y+'/'+m]){
+        keys.add(period+'/'+type+'/');
+        if(type==='Cashflow')keys.add(period+'/'+type+'/'+(t.cf==='Received'?'Received':'Given'));
+      }
+    }
+  }
+  drillIndex={keys,first};
+  try{return dashboardContent();}finally{drillIndex=null;}
+}
+function dashboardContent(){
   const y = years().includes(+ui.year)?+ui.year:defaultEntryYear(), m = ui.month;
   const inY = S.transactions.filter(t => yr(t)===y), inPrev = S.transactions.filter(t => yr(t)===y-1);
   const Y = agg(inY), P = agg(inPrev), M = agg(inY.filter(t => mo(t)===m)), ALL = agg(S.transactions);
   const months = Array.from({length:12}, (_,i) => agg(inY.filter(t => mo(t)===i+1)));
-    const ratio = Y.income ? Y.expense / Y.income : 0;
+
   const catY = new Map(); inY.filter(t=>t.type==='Expense').forEach(t => { const k=txCategory(t); catY.set(k,(catY.get(k)||0)+t.amount); });
   const catYRows = [...catY].filter(([,v])=>v>0).sort((a,b)=>b[1]-a[1]);
   const catA = new Map(); S.transactions.forEach(t => { const k=txCategory(t); if(!catA.has(k))catA.set(k,[]);catA.get(k).push(t); });
@@ -1203,33 +1324,43 @@ function vHome(){
     field('Month', `<select onchange="setM(this.value)">${MONTHS.map((mm,i)=>({mm,i})).map(({mm,i})=>`<option value="${i+1}" ${i+1===m?'selected':''}>${mm}</option>`).join('')}</select>`) +
     field('Last updated', `<div class="val">${ld ? niceDate(ld) : '—'}</div>`)) + `
   ${storageOK ? '' : '<div class="data-status" style="background:var(--red-tint);color:var(--red);border-color:#E8C1C6"><b>Changes will not be saved.</b> This browser view blocks storage. Open the file in Chrome (long-press ▸ Open with ▸ Chrome) or host the app, then try again.</div>'}
-  <div class="fl-overview-grid">
+  <div class="fl-overview-grid ov-standard">
     <section class="fl-balance-card" aria-label="All years balance"><div class="fl-hero-main" ${dashboardDrillAttrs()}><div class="fl-hero-label">Overall balance <span>All years</span></div>
-      <div class="fl-hero-value">${esc(money(ALL.net))}</div><div class="fl-hero-date">${firstD?'Since '+esc(niceDate(firstD)):'No entries yet'} · ${ALL.count} transactions</div></div>
+      <div class="fl-hero-value">${esc(money(ALL.net))}</div><div class="fl-hero-date">${firstD?'Since '+esc(niceDate(firstD)):'No entries yet'} · ${overviewCount(ALL.count)}</div></div>
       <div class="fl-hero-metrics"><div ${dashboardDrillAttrs('','','Income')}><span>All-time income</span><strong>${esc(money(ALL.income))}</strong></div><div ${dashboardDrillAttrs('','','Expense')}><span>All-time expenses</span><strong>${esc(money(ALL.expense))}</strong></div></div>
     </section>
-    <section class="panel fl-month-panel"><div class="fl-panel-head" ${dashboardDrillAttrs(y,m)}><div><h3>${MONTHS[m-1]} ${y}</h3><span class="fl-sub">Monthly summary</span></div><span class="fl-month-net ${cls(M.net)}"><small>Balance</small><strong>${money(M.net)}</strong></span></div>
+    <section class="panel fl-month-panel"><div class="fl-panel-head"><div ${dashboardDrillAttrs(y,m)}><h3>${MONTHS[m-1]} ${y}</h3><span class="fl-sub">${overviewCount(M.count)}</span></div><span class="fl-month-net ${cls(M.net)}" ${dashboardDrillAttrs(y,m)}><small>Balance</small><strong>${money(M.net)}</strong></span></div>
       <div class="fl-month-metrics">
         <div class="fl-month-metric" ${dashboardDrillAttrs(y,m,'Income')}><span class="fl-dot income"></span><span>Income</span><strong>${money(M.income)}</strong></div>
         <div class="fl-month-metric" ${dashboardDrillAttrs(y,m,'Expense')}><span class="fl-dot expense"></span><span>Expenses</span><strong>${money(M.expense)}</strong></div>
         <div class="fl-month-metric" ${dashboardDrillAttrs(y,m,'Investment')}><span class="fl-dot investment"></span><span>Investment</span><strong>${money(M.inv)}</strong></div>
-        <div class="fl-month-metric" ${dashboardDrillAttrs(y,m,'Cashflow')}><span class="fl-dot cashflow"></span><span>Cashflow</span><strong>${money(M.cash)}</strong></div>
+        <div class="fl-month-metric" ${dashboardDrillAttrs(y,m,'Cashflow')}><span class="fl-dot cashflow"></span><span>Cashflow</span><strong>${cfMoney(M.cash)}</strong></div>
       </div>
-      ${tgt>0 ? `<div class="hbar-row fl-target" ${dashboardDrillAttrs(y,m,'Income')}><div class="rowline"><span>Income vs target (${money(tgt)})</span><b>${pct(M.income/tgt)}</b></div><div class="bar"><i style="width:${Math.min(100,M.income/tgt*100)}%;background:var(--brass)"></i></div></div>` : ''}
+      ${tgt>0 ? `<div class="hbar-row fl-target"><div class="rowline"><span>Income vs target (${money(tgt)})</span><b>${pct(M.income/tgt)}</b></div><div class="bar"><i style="width:${Math.min(100,M.income/tgt*100)}%;background:var(--brass)"></i></div></div>` : ''}
+    </section>
+    <section class="panel ov-detail">
+      <div class="fl-panel-head"><div><h3>All-time details</h3><span class="fl-sub">${ALL.count?ys.length:0} recorded year${ALL.count&&ys.length===1?'':'s'}</span></div></div>
+      <div class="ov-pairs">
+        <div ${dashboardDrillAttrs('','','Investment')}><span>Investment</span><div class="ov-value ov-invest">${money(ALL.inv)}</div></div>
+        <div><div class="ov-amount" ${dashboardDrillAttrs('','','Cashflow')}><span>Cashflow · lending net</span><div class="ov-value">${cfMoney(ALL.cash)}</div><small>Given ${money(ALL.given)} · Received ${money(ALL.rcvd)}</small></div>${cfBalanceBadge(ALL.cash)}</div>
+      </div>
+      ${overviewRatio(ALL)}
+      <div class="ov-insights"><h4>Spending insights <span>${y}</span></h4>${overviewInsights(y,months,catYRows,Y)}</div>
+    </section>
+    <section class="panel ov-year">
+      <div class="fl-panel-head"><div ${dashboardDrillAttrs(y)}><h3>${y} financial overview</h3><span class="fl-sub">${overviewCount(Y.count)}</span></div>
+        <div class="fl-month-net ${cls(Y.net)}"><div ${dashboardDrillAttrs(y)}><small>Year balance</small><strong>${money(Y.net)}</strong></div>${delta(Y.net,P.net,true,y-1)}</div>
+      </div>
+      <div class="ov-pairs">
+        <div><div class="ov-amount" ${dashboardDrillAttrs(y,'','Income')}><span>Total income</span><div class="ov-value pos">${money(Y.income)}</div></div>${delta(Y.income,P.income,true,y-1)}</div>
+        <div><div class="ov-amount" ${dashboardDrillAttrs(y,'','Expense')}><span>Total expenses</span><div class="ov-value neg">${money(Y.expense)}</div></div>${delta(Y.expense,P.expense,false,y-1)}</div>
+        <div><div class="ov-amount" ${dashboardDrillAttrs(y,'','Investment')}><span>Total investment</span><div class="ov-value ov-invest">${money(Y.inv)}</div></div>${delta(Y.inv,P.inv,null,y-1)}</div>
+        <div><div class="ov-amount" ${dashboardDrillAttrs(y,'','Cashflow')}><span>Total cashflow</span><div class="ov-value">${cfMoney(Y.cash)}</div></div>${delta(Y.cash,P.cash,null,y-1)}</div>
+      </div>
+      ${overviewRatio(Y)}
     </section>
   </div>
   ${isEmpty()?welcomeCard():''}
-  <div class="fl-section-heading"><h2>${y} financial overview</h2><span>${Y.count} entries</span></div>
-  <div class="kpi-row fl-annual-kpis">
-    <div class="kpi c-income" ${dashboardDrillAttrs(y,'','Income')}><div class="lbl">Total income</div><div class="num">${money(Y.income)}</div>${delta(Y.income,P.income,true,y-1)}</div>
-    <div class="kpi c-expense" ${dashboardDrillAttrs(y,'','Expense')}><div class="lbl">Total expense</div><div class="num">${money(Y.expense)}</div>${delta(Y.expense,P.expense,false,y-1)}</div>
-    <div class="kpi c-invest" ${dashboardDrillAttrs(y,'','Investment')}><div class="lbl">Total investment</div><div class="num">${money(Y.inv)}</div>${delta(Y.inv,P.inv,null,y-1)}</div>
-    <div class="kpi c-count" ${dashboardDrillAttrs(y,'','Cashflow')}><div class="lbl">Total cashflow</div><div class="num">${money(Y.cash)}</div>${delta(Y.cash,P.cash,null,y-1)}</div>
-    <div class="kpi c-savings" ${dashboardDrillAttrs(y,'','')}><div class="lbl">Year balance</div><div class="num ${cls(Y.net)}">${money(Y.net)}</div>${delta(Y.net,P.net,true,y-1)}</div>
-    <div class="kpi c-rate" ${dashboardDrillAttrs(y,'','')}><div class="lbl">Savings rate</div><div class="num ${cls(Y.rate)}">${pct(Y.rate)}</div></div>
-    <div class="kpi c-count" ${dashboardDrillAttrs(y,'','')}><div class="lbl">Transactions</div><div class="num">${Y.count}</div></div>
-    <div class="kpi c-ratio" ${dashboardDrillAttrs(y)}><div class="lbl">Expense-to-income</div><div class="num">${Y.income ? pct(ratio) : '—'}</div><div class="gauge-bar"><div class="gauge-fill" style="width:${Math.min(100,ratio*100)}%"></div></div></div>
-  </div>
   ${!storageOK?'':`<div class="fl-section-heading"><h2>Financial details</h2></div>`}
   <div class="dash-detail-switch" role="group" aria-label="Dashboard details">
     <button type="button" aria-pressed="${ui.homeDetails!=='graphs'}" onclick="ui.homeDetails='tables';render()">Financial Summaries</button>
@@ -1250,26 +1381,13 @@ function vHome(){
       ${ys.slice().reverse().map(yy=>{const i=ys.indexOf(yy);return dashboardCashflowRow(ann[i],yy,cumC[i],yy===y);}).join('')}
       </tbody></table></div></div>
 
-  <div class="panel"><h3><span>🧮</span> All years · overall balance <small>${firstD ? 'Since ' + niceDate(firstD) : 'All recorded dates'}</small></h3>
-    <div class="kpi-row fl-all-years-kpis" style="margin:0">
-      <div class="kpi c-income" ${dashboardDrillAttrs('','','Income')}><div class="lbl">Income</div><div class="num">${money(ALL.income)}</div></div>
-      <div class="kpi c-expense" ${dashboardDrillAttrs('','','Expense')}><div class="lbl">Expense</div><div class="num">${money(ALL.expense)}</div></div>
-      <div class="kpi c-invest" ${dashboardDrillAttrs('','','Investment')}><div class="lbl">Investment</div><div class="num">${money(ALL.inv)}</div></div>
-      <div class="kpi c-count" ${dashboardDrillAttrs('','','Cashflow')}><div class="lbl">Cashflow · lending net</div><div class="num">${money(ALL.cash)}</div><div class="delta flat">given ${money(ALL.given)} − received ${money(ALL.rcvd)}</div></div>
-      <div class="kpi c-savings" ${dashboardDrillAttrs('','','')}><div class="lbl">Overall Balance</div><div class="num ${cls(ALL.net)}">${money(ALL.net)}</div></div>
-      <div class="kpi c-rate" ${dashboardDrillAttrs('','','')}><div class="lbl">Savings Rate</div><div class="num ${cls(ALL.rate)}">${pct(ALL.rate)}</div></div>
-      <div class="kpi c-count" ${dashboardDrillAttrs('','','')}><div class="lbl">Transactions</div><div class="num">${ALL.count}</div><div class="delta flat">${ys.length} year${ys.length===1?'':'s'}</div></div>
-      <div class="kpi c-ratio" ${dashboardDrillAttrs()}><div class="lbl">Expense-to-Income</div><div class="num">${ALL.income ? pct(ALL.expense/ALL.income) : '—'}</div></div>
-    </div>
-  </div>
-
   ` : `
   <div class="panel"><h3><span>📊</span> Monthly Income vs Expenses + Balance</h3>
-      ${financeTrendChart(MS, months, 'Monthly income, expenses, investment and balance')}</div>
+      ${financeTrendChart(MS, months, 'Monthly income, expenses, investment and balance',y)}</div>
   <div class="grid2 fl-category-grid">
     <div class="panel"><h3><span>🏆</span> Top Categories <small>${y} · expenses</small></h3>
       ${categoryBarList(catYRows,false,y)}</div>
-    <div class="panel"><h3><span>📦</span> Categories <small>all-time · net balance</small></h3>${categoryBarList(catARows,true)}</div>
+    <div class="panel"><h3><span>📦</span> Categories <small>all-time · net outflow</small></h3>${categoryBarList(catARows,true)}</div>
   </div>
   <div class="panel"><h3><span>📈</span> Annual Income vs Expenses + Balance Trend</h3>
     ${financeTrendChart(ys.map(String), ann, 'Annual income, expenses, investment and balance')}</div>
@@ -1367,14 +1485,14 @@ function drawTxn(){
     $('txSummary').innerHTML = `<div class="kpi-row tx-cash-summary">
       <div class="kpi c-expense"><div class="lbl">Total Given</div><div class="num">${money(given)}</div></div>
       <div class="kpi c-income"><div class="lbl">Total Received</div><div class="num">${money(received)}</div></div>
-      <div class="kpi c-savings"><div class="lbl">Balance</div><div class="num">${money(given-received)}</div></div>
+      <div class="kpi c-savings"><div class="lbl">Balance</div><div class="num">${cfMoney(given-received)}</div><div class="delta flat">${cfNetSide(given-received)===0&&ui.f.person&&!ui.f.year&&!ui.f.month&&!ui.f.through&&!ui.f.direction&&!ui.f.q?cfStatus(given-received):'Given − received'} · filtered entries</div>${cfBalanceBadge(given-received)}</div>
       <div class="kpi c-count"><div class="lbl">Number of entries</div><div class="num">${list.length}</div></div></div>`;
   } else {
     $('txSummary').innerHTML = `<div class="kpi-row kpi-5 kpi-6">
       <div class="kpi c-income"><div class="lbl">Income</div><div class="num">${money(A.income)}</div></div>
       <div class="kpi c-expense"><div class="lbl">Expense</div><div class="num">${money(A.expense)}</div></div>
       <div class="kpi c-invest"><div class="lbl">Investment</div><div class="num">${money(A.inv)}</div></div>
-      <div class="kpi c-count"><div class="lbl">Cashflow</div><div class="num">${money(A.cash)}</div></div>
+      <div class="kpi c-count"><div class="lbl">Cashflow</div><div class="num">${cfMoney(A.cash)}</div></div>
       <div class="kpi c-savings"><div class="lbl">Balance</div><div class="num ${cls(A.net)}">${money(A.net)}</div></div>
       <div class="kpi c-count"><div class="lbl">Transactions</div><div class="num">${list.length}</div></div></div>`;
   }
@@ -1401,25 +1519,30 @@ function cfPeopleHtml(){
   const by = {abs:(a,b)=>Math.abs(b.net)-Math.abs(a.net), owes:(a,b)=>b.net-a.net, owe:(a,b)=>a.net-b.net, name:(a,b)=>a.name.localeCompare(b.name,undefined,{sensitivity:'base'}), nameZ:(a,b)=>b.name.localeCompare(a.name,undefined,{sensitivity:'base'}), given:(a,b)=>b.given-a.given, recv:(a,b)=>b.received-a.received}[ui.cfPeopleSort] || ((a,b)=>Math.abs(b.net)-Math.abs(a.net));
   return people().sort((a,b) => by(a,b) || a.name.localeCompare(b.name)).map(p => `<div class="item ${ui.cf.name===p.name?'sel':''}" data-name="${esc(p.name)}" onclick="pickPerson(this.dataset.name)">
       <div class="rowline"><div><div class="t">${esc(p.name)}</div><div class="m">Given ${money(p.given)} · Received ${money(p.received)}</div></div>
-      <div style="text-align:right"><div class="mono ${cfNetSide(p.net)>0?'warn':cfNetSide(p.net)<0?'neg':'pos'}" style="font-weight:700">${money(Math.abs(p.net))}</div>
-      <div class="m">${cfNetSide(p.net)>0?'owes you':cfNetSide(p.net)<0?'you owe':'settled'}</div></div></div></div>`).join('') || '<div class="empty">No entries yet. Tap + to add one.</div>';
+      <div style="text-align:right"><div class="mono ${cfNetSide(p.net)<0?'neg':'pos'}" style="font-weight:700">${cfMoney(p.net)}</div>
+      <div class="m">${cfStatus(p.net)}</div></div></div></div>`).join('') || '<div class="empty">No entries yet. Tap + to add one.</div>';
 }
 function vLending(){
   return topbar('Cashflow', 'Track balances by person', `<button class="loadbtn" onclick="txForm(0,'Cashflow')">+ Add transaction</button>`) + `
   <div id="cfSummary"></div>
-  <div class="panel"><h3><span>🤝</span> Balance per person <small>Tap a name to view entries</small></h3>
+  <div class="panel"><h3><span>🤝</span> Balance per person <small>Positive means they owe you · Negative means you owe them</small></h3>
     <div class="field" style="margin:0 0 8px"><label>Sort by</label>
       <select onchange="ui.cfPeopleSort=this.value;$('cfPeople').innerHTML=cfPeopleHtml()">${[...CF_PSORT].sort((a,b)=>a[1].localeCompare(b[1])).map(([k, l]) => `<option value="${k}" ${ui.cfPeopleSort===k?'selected':''}>${l}</option>`).join('')}</select></div>
     <div id="cfPeople">${cfPeopleHtml()}</div></div>
   <div class="footnote">Add entries here; edit or delete them in <b>Transactions → Cashflow</b>.</div>`;
 }
+function cfBalanceBadge(amount,showAll=false){
+  const side=cfNetSide(amount);
+  if(!showAll && side===0)return '';
+  return `<div class="nb-chip${side<0?' owe':side===0?' even':''}"><i aria-hidden="true"></i>${side>0?'Needs to receive':side<0?'Needs to pay':'Net zero'}</div>`;
+}
 function drawCf(){
   const P = people(), g = P.reduce((a,p)=>a+p.given,0), r = P.reduce((a,p)=>a+p.received,0);
-  const net=g-r, side=cfNetSide(net);
+  const net=g-r;
   $('cfSummary').innerHTML = `<div class="kpi-row">
     <div class="kpi c-expense"><div class="lbl">Total Given</div><div class="num">${money(g)}</div></div>
     <div class="kpi c-savings"><div class="lbl">Total Received</div><div class="num">${money(r)}</div></div>
-    <div class="kpi c-rate"><div class="lbl">Net Balance</div><div class="num">${money(net)}</div><div class="delta flat">given − received</div><div class="nb-chip${side<0?' owe':side===0?' even':''}"><i aria-hidden="true"></i>${side>0?'Net receivable':side<0?'Net payable':'Net zero'}</div></div>
+    <div class="kpi c-rate"><div class="lbl">Net Balance</div><div class="num">${cfMoney(net)}</div><div class="delta flat">given − received</div>${cfBalanceBadge(net,true)}</div>
     <div class="kpi c-count"><div class="lbl">People</div><div class="num">${P.length}</div></div></div>`;
 }
 
@@ -2576,8 +2699,8 @@ function vBudget(){   // one panel in Settings: budget tracker + the category li
       <button class="loadbtn light resetbtn" onclick="resetBudget()" title="Back to the current month and year">↺ Reset filters</button></div>
     <div class="kpi-row budget-summary-row"><div class="kpi c-rate"><div class="lbl">Total Budget</div><div class="num">${money(tb)}</div></div>
       <div class="kpi ${ts>tb?'c-expense':'c-savings'}"><div class="lbl">Spent (budgeted)</div><div class="num">${money(ts)}</div></div>
-      <div class="kpi c-balance"><div class="lbl">Remaining</div><div class="num ${cls(tb-ts)}">${money(tb-ts)}</div></div>
-      <button type="button" class="loadbtn budget-add" onclick="catForm()">+ Add</button></div>
+      <div class="kpi budget-remaining"><div class="lbl">Remaining</div><div class="num ${cls(tb-ts)}">${money(tb-ts)}</div></div>
+      <button type="button" class="loadbtn light clear-action budget-add" onclick="catForm()">+ Add</button></div>
     <div class="cat-toggle" id="catToggle" role="button" tabindex="0" aria-expanded="${ui.catOpen ? 'true' : 'false'}" onclick="toggleCats()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleCats()}">${MONTHS[ui.month-1]} ${ui.year} · expense categories <span class="cnt">(${rows.length})</span><span class="chev">▸</span></div><div id="catBody" ${ui.catOpen ? '' : 'hidden'}>${rows.map(r => {
     const used = r.budget>0 ? r.spent/r.budget : 0;
     const [label,col] = r.budget<=0 ? ['— Set budget','var(--muted)'] : used>1 ? ['⚠ Over budget','var(--red)'] : used>=.8 ? ['◉ Near limit','var(--brass)'] : ['✓ On track','var(--green)'];
@@ -2797,8 +2920,8 @@ function vSettings(){
     <p class="note" style="margin:6px 0 0">Hidden tabs keep their data and pending Inbox items.</p>` : ''}</div>
   <div class="panel"><h3 role="button" tabindex="0" aria-expanded="${impOpen()}" style="cursor:pointer" onclick="toggleImp()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleImp()}"><span>🗄️</span> Export & Import <span aria-hidden="true" style="margin-left:auto;font-size:20px;line-height:1;transition:transform .2s;${impOpen() ? 'transform:rotate(180deg)' : ''}">▾</span></h3>${impOpen() ? `
     <p class="note" style="margin-top:0"><b>Excel:</b> edit reports and import valid rows. <b>JSON:</b> full ledger backup, including Inbox. Imports replace data after a preview and verified local recovery backup. Download a separate JSON copy for protection outside this device.</p>
-    <p style="display:flex;gap:8px;flex-wrap:wrap"><button class="loadbtn" onclick="exportXlsx()">📊 Export to Excel (.xlsx)</button><button class="loadbtn light" onclick="$('imp').click()">⬆ Import from Excel</button></p>
-    <p style="display:flex;gap:8px;flex-wrap:wrap;margin-top:0"><button class="loadbtn" onclick="exportJSON()">📦 Export to JSON (.json)</button><button class="loadbtn light" onclick="$('impj').click()">⬆ Import from JSON</button></p>
+    <p style="display:flex;gap:8px;flex-wrap:wrap"><button class="loadbtn light clear-action" onclick="exportXlsx()">📊 Export to Excel (.xlsx)</button><button class="loadbtn light" onclick="$('imp').click()">⬆ Import from Excel</button></p>
+    <p style="display:flex;gap:8px;flex-wrap:wrap;margin-top:0"><button class="loadbtn light clear-action" onclick="exportJSON()">📦 Export to JSON (.json)</button><button class="loadbtn light" onclick="$('impj').click()">⬆ Import from JSON</button></p>
     <p style="display:flex;gap:8px;flex-wrap:wrap;margin-top:0"><button class="loadbtn light" onclick="driveExport()">☁ Save to Google Drive</button><button class="loadbtn light" onclick="driveImport()">☁ Import from Google Drive</button>${isNative() || GOOGLE.webClientId ? '' : `<button class="loadbtn light" onclick="driveSetup()">⚙ Drive setup</button>`}</p>
     <p class="note" style="margin:0 0 8px">${driveStatus()}</p>
     ${importBackupGet() ? `<p class="note" style="margin:8px 0 4px">Local pre-import backup · ${esc(new Date(importBackupGet().at).toLocaleString())}</p><p style="display:flex;gap:8px;flex-wrap:wrap"><button class="loadbtn light" onclick="downloadImportBackup()">⬇ Download recovery JSON</button><button class="loadbtn light" onclick="restoreImportBackup()">↶ Restore pre-import backup</button></p>` : ''}` : ''}
@@ -2821,12 +2944,12 @@ function vGuide(){
   <li>Install the HTTPS site from Chrome via Install app or Add to Home screen. Web and APK storage are separate; transfer with JSON or Drive.</li></ul>
   <h4>2 · Transactions and Cashflow</h4>
   <ul><li>Use <b>+ Add transaction</b> or the floating +. Manage categories directly from the Category dropdown. Choose a Type, then enter date, amount, description and eligible category. Required fields are marked *. Payment defaults to UPI for new transactions; it can be changed or cleared. Notes are optional. Amount supports calculator expressions and decimals. Tap a zero to replace it directly.</li>
-  <li>Cashflow automatically selects Category. Enter Given Ram, Received Ram, Given to Ram or Received from Ram to fill direction and Person; a name alone fills Person only. Alternatively select both manually. The saved Description follows these fields. Use + Add transaction on Cashflow to open the same form; Person → Add new opens the list. Add a name, then Done returns to your draft with that person selected. Select a person to view their entries. Net zero may include offsetting balances. Balance = Income − Expense − Investment − (Given − Received).</li>
+  <li>Cashflow automatically selects Category. Enter Given Ram, Received Ram, Given to Ram or Received from Ram to fill direction and Person; a name alone fills Person only. Alternatively select both manually. The saved Description follows these fields. Use + Add transaction on Cashflow to open the same form; Person → Add new opens the list. Add a name, then Done returns to your draft with that person selected. Select a person to view their entries. Given adds to the lending balance and Received reduces it. Positive means they owe you, negative means you owe them. Check each person because different balances can offset one another. Balance = Income − Expense − Investment − (Given − Received).</li>
   <li>Filter by date, type, category or person; search, sort, group by date (remembered, initially off), select to copy or tap to edit/delete. Desktop dropdowns support keyboard search.</li>
   <li>Reset filters: once for current month; twice quickly for all dates.</li></ul>
   <h4>3 · Dashboard</h4>
-  <ul><li>Choose year/month. Tap any dashboard tile, month/year or table amount to filter Transactions. Balance and ratio tiles open all types for that period. Overall Balance and Running net include earlier entries through its end date. Given/Received filter separately.</li>
-  <li>Graphs &amp; Analytics: annual/monthly charts (three bars, balance line). Tap a category row for matching entries.</li></ul>
+  <ul><li>Choose year/month. Tap a dashboard tile, month/year or table amount to filter Transactions. Balance opens all types for that period. Ratios, savings rates, status badges and comparisons are read-only. Empty periods have no link. Overall Balance and Running net include earlier entries through its end date. Given/Received filter separately.</li>
+  <li>Select a category row, chart bar or balance point to see matching transactions. Use the legend to hide or show a series. On desktop, the sidebar Back arrow returns to your previous view.</li></ul>
   <h4>4 · Salary</h4>
   <ul><li>Select FY; use Update current salary or + Add month. Edit existing rows, descriptions, amounts and treatment. Blank amount fields count as zero.</li>
   <li>Add = cash earnings; Deduct = deductions; CTC only = annual benefit. Edit Annualized for CTC-only rows; gray Monthly is calculated. Use + Add row, ↑/↓, × or Restore standard rows; Clear amounts / All rows: click once to clear amounts; twice quickly to remove all editable rows (confirm). Treatment moves rows to Deductions. Save applies changes.</li>
@@ -2843,8 +2966,9 @@ function vGuide(){
   <li>Connection: green/red; ✓ synced, ↑ pending, ↻ syncing, ! failed/paused, – unverified/off. Verify upload receipt.</li></ul>
   <h4>7 · Excel and backup</h4>
   <ul><li>Export &amp; Import: Excel for editable reports; JSON for complete ledger (including Inbox), not device PIN/theme/sign-in.</li>
-  <li>Keep headers; add rows below entries, use real dates and edit numeric Amount. Choose a year directly on Excel Dashboard, or a year and month in Settings for the budget. Only years with transaction entries are offered (current year if empty). Settings category Type: Income, Expense, Investment or Expense+Income. Stale expressions clear. Cashflow Given is negative, Received positive; specify direction and Person only for Cashflow. Clear both when changing Type. Older signs remain importable.</li>
-  <li>Salary: edit treatments, Company PF and Other Deduction independently. Salary contains monthly pay, custom components (Annualized and parent Month/Revision), earlier-year totals and stored revisions in one sheet. Use the section links; unhide columns for advanced metadata. Keep row metadata. Formulas are hidden; input cells are editable. Review → Unprotect Sheet (no password) for structural edits. Calculated totals are ignored on import.</li>
+  <li>Keep headers; add rows below entries, use real dates and edit numeric Amount. Choose a year directly on Excel Dashboard, or a year and month in Settings for the budget. Only years with transaction entries are offered (current year if empty). Settings category Type: Income, Expense, Investment or Expense+Income. Stale expressions clear. Cashflow Given is positive, Received negative; specify direction and Person only for Cashflow. Clear both when changing Type. Older signs remain importable.</li>
+  <li>Salary: edit treatments, Company PF and Other Deduction independently. Salary contains monthly pay, custom components (Annualized and parent Month/Revision), earlier-year totals and stored revisions in one sheet. Use the section links to jump to monthly inputs or live calculated revisions and financial years; unhide columns for advanced metadata. Keep row metadata. Formulas are hidden; input cells are editable. Review → Unprotect Sheet (no password) for structural edits. Calculated totals are ignored on import.</li>
+  <li>Live workbook: edits to prepared input rows recalculate dropdowns, all report tables, totals and all three graphs without re-exporting. Type a new Person or Payment to add it to the live list; add categories in Settings. Leave Dashboard annual chart end year blank to follow the latest year, or choose an older recorded year. Use Excel Formulas → Calculation Options → Automatic if needed. Save and import when you want the changes back in the web app.</li>
   <li>Excel: choose Type first; Category choices follow Income, Expense, Investment or Expense+Income scope in Settings. Cashflow fills Category automatically on new rows. Description such as Given Ram, Received Ram, Given to Ram or Received from Ram fills direction and person. Otherwise select a Person from the dropdown or type a new name. To delete a wrong transaction, select Yes in the Delete column. The row is crossed out and excluded from reports and import. Select No or clear the Delete cell to restore it before importing. Never delete entire worksheet rows. If switching a previously categorized row, reselect Cashflow. Dark-red cells flag missing, invalid or conflicting required fields in started rows. Payment defaults to UPI for new transactions; it can be changed or cleared. Notes are optional. Import validates data again, including pasted rows. JSON warns about damaged rows. A 1904-date workbook with extra sheets needs a 1900-date-system copy with dates preserved. Review validation, duplicates and balance preview before confirming. A verified local recovery backup is required; restore/download it in Export &amp; Import. Failed/cancelled imports keep the previous checkpoint.</li></ul>
   <h4>8 · Security</h4>
   <ul><li>App lock: PIN, optional Fingerprint or supported Chrome verification (HTTPS); PIN fallback. Modification authorization lasts five minutes.</li>
@@ -2950,6 +3074,7 @@ addEventListener('popstate', e => {
   if (hist.closing){ hist.closing = false; const fn = hist.then; hist.then = null; if (fn){ fn(); return; } if (hist.reopen){ hist.reopen = false; if ($('sheet')) history.pushState({sheet:1}, ''); return; } }
   if (st.sheet) return;
   if(dropSheet(true))toast('Draft kept — reopen this form to continue');
+  if(st.ledgerView){desktopRestore(st.ledgerView);return;}
   const t = st.tab || 'home';
   if (t !== ui.tab){ ui.tab = t; ui.limit = 100; ui.climit = 100; render(); scrollTo(0,0); }
 });
@@ -3223,7 +3348,7 @@ function saveTx(id){
   if (isCf){
     if(!customLists().people.some(x=>x.toLowerCase()===name.toLowerCase())) customLists().people.push(name);
     const rec = {date, name:canonName(name, S.lending), type:cfDirection, amount, notes:val('f_notes'), payment:pay};
-    const saved = old ? cfSet(old, rec) : cfAdd(rec); saved.amountExpression = amountExpression;
+    const saved = old ? cfSet(old, rec) : cfAdd(rec); saved.amountExpression = matchedExpression(amountExpression,Math.abs(amount));
   } else {
     const rec = {date, description:val('f_desc'), type, category:$('f_cat').value, amount, amountExpression, payment:pay, notes:val('f_notes')};
     if (old){ delete old.cf; delete old.name; Object.assign(old, rec); } else S.transactions.push({id:S.nextId++, ...rec});
@@ -3515,7 +3640,7 @@ function zipStore(files){
 /* ----- native Excel chart (bars on left axis + lines on a separate right axis) ----- */
 function xChart(o){
   const strCache = arr => `<c:strCache><c:ptCount val="${arr.length}"/>${arr.map((v,i) => `<c:pt idx="${i}"><c:v>${xEsc(v)}</c:v></c:pt>`).join('')}</c:strCache>`;
-  const numCache = arr => `<c:numCache><c:formatCode>General</c:formatCode><c:ptCount val="${arr.length}"/>${arr.map((v,i) => `<c:pt idx="${i}"><c:v>${v}</c:v></c:pt>`).join('')}</c:numCache>`;
+  const numCache = arr => `<c:numCache><c:formatCode>General</c:formatCode><c:ptCount val="${arr.length}"/>${arr.map((v,i) => Number.isFinite(v)?`<c:pt idx="${i}"><c:v>${v}</c:v></c:pt>`:'').join('')}</c:numCache>`;
   const fill = c => `<a:solidFill><a:srgbClr val="${c}"/></a:solidFill>`;
   const ser = (s, i, kind) => {
     const tx = `<c:tx><c:strRef><c:f>${xEsc(s.nameRef)}</c:f>${strCache([s.name])}</c:strRef></c:tx>`;
@@ -3534,7 +3659,7 @@ function xChart(o){
     + `<c:catAx><c:axId val="111111"/><c:scaling><c:orientation val="${horizontal?'maxMin':'minMax'}"/></c:scaling><c:delete val="0"/><c:axPos val="${horizontal?'l':'b'}"/><c:numFmt formatCode="General" sourceLinked="0"/><c:majorTickMark val="none"/><c:minorTickMark val="none"/><c:tickLblPos val="low"/>${ln('D8D1BE')}${txPr(800, o.rot)}<c:crossAx val="222222"/><c:crosses val="autoZero"/><c:auto val="1"/><c:lblAlgn val="ctr"/><c:lblOffset val="100"/><c:noMultiLvlLbl val="0"/></c:catAx>`
     + `<c:valAx><c:axId val="222222"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="0"/><c:axPos val="${horizontal?'b':'l'}"/><c:majorGridlines>${ln('F0EBDD')}</c:majorGridlines><c:numFmt formatCode="${xEsc('"' + (S.settings.currency || '₹') + '"#,##0,"k"')}" sourceLinked="0"/><c:majorTickMark val="none"/><c:minorTickMark val="none"/><c:tickLblPos val="nextTo"/><c:spPr><a:ln><a:noFill/></a:ln></c:spPr>${txPr(800)}<c:crossAx val="111111"/><c:crosses val="${horizontal?'max':'autoZero'}"/><c:crossBetween val="between"/></c:valAx>`
     + (lines.length ? `<c:valAx><c:axId val="333333"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="0"/><c:axPos val="r"/><c:majorGridlines><c:spPr><a:ln><a:noFill/></a:ln></c:spPr></c:majorGridlines><c:numFmt formatCode="${xEsc('\"' + (S.settings.currency || '₹') + '\"#,##0,\"k\"')}" sourceLinked="0"/><c:majorTickMark val="none"/><c:minorTickMark val="none"/><c:tickLblPos val="nextTo"/><c:spPr><a:ln><a:noFill/></a:ln></c:spPr>${txPr(800)}<c:crossAx val="111111"/><c:crosses val="max"/><c:crossBetween val="between"/></c:valAx>` : '')
-    + `</c:plotArea><c:legend><c:legendPos val="b"/><c:overlay val="0"/>${txPr(900)}</c:legend><c:plotVisOnly val="1"/><c:dispBlanksAs val="gap"/></c:chart>`
+    + `</c:plotArea><c:legend><c:legendPos val="b"/><c:overlay val="0"/>${txPr(900)}</c:legend><c:plotVisOnly val="${o.plotVisOnly===false?0:1}"/><c:dispBlanksAs val="gap"/></c:chart>`
     + `<c:spPr>${fill('FFFFFF')}<a:ln w="9525">${fill(XC.line)}</a:ln></c:spPr></c:chartSpace>`;
 }
 const anchorXml = (n, c1, r1, c2, r2) => `<xdr:twoCellAnchor><xdr:from><xdr:col>${c1}</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>${r1}</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from><xdr:to><xdr:col>${c2}</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>${r2}</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to><xdr:graphicFrame macro=""><xdr:nvGraphicFramePr><xdr:cNvPr id="${n+1}" name="Chart ${n}"/><xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr><xdr:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/></xdr:xfrm><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/chart"><c:chart xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:id="rId${n}"/></a:graphicData></a:graphic></xdr:graphicFrame><xdr:clientData/></xdr:twoCellAnchor>`;
@@ -3559,7 +3684,8 @@ function packXlsx(sheets, sb, active){
   });
   if (LG && sheets.some(sh => sh.logo)) files.push({name:`xl/media/appLogo.${LG.ext}`, data: LG.bytes});
   sheets.forEach((sh, i) => { files.push({name:`xl/worksheets/sheet${i+1}.xml`, data: sh.xml(!!drawingOf[i], i === active)}); ct.push(`<Override PartName="/xl/worksheets/sheet${i+1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`); });
-  const stylesXml = sb.xml(), X = xExtraBuild(sheets.length, stylesXml);   // X: other sheets kept from an imported file (null when there are none)
+  const stylesXml = sb.xml(), X = xExtraBuild(sheets.length, stylesXml);
+  // X: other sheets kept from an imported file (null when there are none)
   files.unshift(
     {name:'[Content_Types].xml', data:`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="jpeg" ContentType="image/jpeg"/><Default Extension="png" ContentType="image/png"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>${ct.join('')}${X ? X.ct : ''}</Types>`},
     {name:'_rels/.rels', data:`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${REL}/officeDocument" Target="xl/workbook.xml"/></Relationships>`},
@@ -3575,7 +3701,7 @@ function packXlsx(sheets, sb, active){
 /* ----- shared look: the same colours, tiles and table style as the web app ----- */
 const xTD = (o = {}) => ({font:{name: o.mono ? 'Consolas' : 'Calibri', sz: o.sz || 10, b: o.b, color: o.color || XC.text}, fill: o.fill || XC.card, border:{b:['thin', XC.rowLine]}, h: o.h, v:'center', nf: o.nf, wrap: o.wrap});
 const xTH = h => ({font:{sz:9, b:1, color:'FFFFFF'}, fill: XC.ink, h: h || 'left', v:'center'});
-const PILL = {Cashflow:[XC.brassTint,XC.brassDark], Income:[XC.greenTint,XC.green], Received:[XC.greenTint,XC.green], Expense:[XC.redTint,XC.red], Given:[XC.redTint,XC.red], Investment:[XC.purpleTint,XC.purple]};
+const PILL = {Cashflow:[XC.brassTint,XC.brassDark], Income:[XC.greenTint,XC.green], Received:[XC.redTint,XC.red], Expense:[XC.redTint,XC.red], Given:[XC.greenTint,XC.green], Investment:[XC.purpleTint,XC.purple]};
 const pill = t => ({font:{sz:9, b:1, color:(PILL[t]||[0,XC.text])[1]}, fill:(PILL[t]||[XC.card])[0], border:{b:['thin', XC.rowLine]}, h:'center', v:'center'});
 // The app's own logo (the image in the web app's header) goes into the header of every sheet, so the workbook carries the same brand mark.
 // Read from the page; when it is not there the navy currency square is used instead.
@@ -3627,7 +3753,7 @@ const yRange = y => `${TR('B')},">="&DATE(${y},1,1),${TR('B')},"<"&DATE(${y}+1,1
 // Year choices follow real transaction dates (including dates added in Excel) rather than a fixed calendar range.
 const xYearList=()=>years().slice().sort((a,b)=>a-b);
 function xYearValidation(sh, col, ref){
-  const ys=xYearList(), letter=colName(col), slots=Math.max(64,ys.length+32), dates=TR('B'), last=slots+1;
+  const ys=xYearList(), letter=colName(col), slots=Math.max(128,ys.length+32), dates=TR('B'), last=slots+1;
   sh.hidden.add(col);sh.put(1,col,'Entry years',xTH());
   for(let i=0;i<slots;i++){
     const r=i+2,prev=letter+(r-1), lower=i?`DATE(${prev}+1,1,1)`:'1';
@@ -3636,9 +3762,32 @@ function xYearValidation(sh, col, ref){
     sh.put(r,col,{f,v:ys[i]??''},xTD({nf:'0'}));
   }
   sh.valid.push({ref,f:`OFFSET($${letter}$2,0,0,MAX(1,COUNT($${letter}$2:$${letter}$${last})),1)`,strict:true,error:'Select a year with transaction entries.'});
+  return {slots,letter,last};
 }
 
 const xExact=(range,cell)=>`--EXACT(${range},${cell})`;
+const xPeople=()=>[...new Set(S.transactions.filter(t=>t.type==='Cashflow'&&t.name).map(t=>t.name))];
+const xPeopleCap=()=>Math.max(512,xPeople().length+256);
+const xPaySeeds=()=>[...new Set([...PAY.filter(Boolean),...(Array.isArray(S.customLists?.payments)?S.customLists.payments:[]),...S.transactions.map(t=>t.payment).filter(Boolean)])];
+const xPaymentCap=()=>Math.max(256,xPaySeeds().length+128);
+const xExpenseNames=()=>[...new Set(S.transactions.filter(t=>t.type==='Expense'&&t.category).map(t=>t.category))];
+const xHistoryCap=()=>Math.max(256,xExpenseNames().length+128);
+const xSortText=a=>a.slice().sort((x,y)=>String(x).localeCompare(String(y),undefined,{sensitivity:'base',numeric:false}));
+// Compact, alphabetically ordered classic-formula list; no spill arrays, external links or macros.
+// Matching rank ties by first occurrence keeps distinct case variants from disappearing.
+function xSortedList(sh,outCol,rawCol,rankCol,capacity,countF,cacheSorted,raw){
+  const o=colName(outCol),t=colName(rawCol),k=colName(rankCol),last=capacity+1;
+  [outCol,rawCol,rankCol].forEach(c=>sh.hidden.add(c));
+  sh.put(1,outCol,{f:`MIN(${capacity},${countF})`,v:Math.min(capacity,cacheSorted.length)},xTD());
+  const cacheRank=new Map(cacheSorted.map((name,i)=>[name,i+1]));
+  for(let i=0;i<capacity;i++){
+    const r=i+2, cur=t+r, n=i+1, active=`$${t}$2:INDEX($${t}$2:$${t}$${last},MAX(1,$${o}$1))`;
+    const rank=`IF(${cur}="","",SUMPRODUCT(--(${active}<${cur}))+SUMPRODUCT(--($${t}$2:${cur}=${cur})))`;
+    sh.put(r,rankCol,{f:rank,v:cacheRank.get(raw[i])||''},xTD());
+    sh.put(r,outCol,{f:`IF(${n}>$${o}$1,"",IFERROR(INDEX($${t}$2:$${t}$${last},MATCH(${n},$${k}$2:$${k}$${last},0)),""))`,v:cacheSorted[i]||''},xTD());
+  }
+}
+
 const xExpenseByCategory=(cat,lo,hi)=>`SUMPRODUCT(${xExact(TR('D'),cat)},--(${TR('E')}="Expense"),--(${TR('U')}<>"Yes"),--(${TR('B')}>=${lo}),--(${TR('B')}<${hi}),${TR('H')})`;
 // Use plain, equal-sized SUMPRODUCT arguments. A nested ABS/IFERROR over the
 // whole Amount column can be evaluated as a scalar in Excel, causing #VALUE!.
@@ -3649,17 +3798,21 @@ const xPersonSum=(direction,person)=>{
 };
 const xMonthNo = cell => `MATCH(${cell},{${MONTHS.map(m => '"' + m + '"').join(',')}},0)`;   // month name in a cell -> 1..12
 const mRange = (y, m) => `${TR('B')},">="&DATE(${y},${m},1),${TR('B')},"<"&DATE(${y},${m}+1,1)`;
-// Excel cashflow inputs use money-in positive / money-out negative. Direction is authoritative.
+// Excel cashflow inputs use Given positive / Received negative. Direction is authoritative.
 const xCashflowSum = (direction, rng='') => {
   const a=TR('H'), criteria=`${TR('E')},"Cashflow",${TR('I')},"${direction}",${xKept()}${rng?','+rng:''}`;
   return `(SUMIFS(${a},${criteria},${a},">=0")-SUMIFS(${a},${criteria},${a},"<0"))`;
 };
 const sumType = (type, rng) => type==='Cashflow'?`(${xCashflowSum('Given',rng)}-${xCashflowSum('Received',rng)})`:`SUMIFS(${TR('H')},${TR('E')},"${type}",${xKept()},${rng})`;
 const sumAll = type => type==='Cashflow'?`(${xCashflowSum('Given')}-${xCashflowSum('Received')})`:`SUMIFS(${TR('H')},${TR('E')},"${type}",${xKept()})`;
-const xCashflowAmount = t => t.cf==='Received'?Math.abs(t.amount):-Math.abs(t.amount);
+const xCashflowAmount = cfSigned;
+const xCfNetFormat=()=>{
+  const sym=String(S.settings.currency||'₹').replace(/"/g,'""');
+  return `"${sym}"#,##0.00;"−${sym}"#,##0.00;"${sym}"0.00`;
+};
 const xCashflowFormat = direction => {
-  const sym=(S.settings.currency||'₹').replace(/"/g,'""'), prefix=(direction==='Received'?'+':'−')+sym;
-  return `"${prefix}"#,##0.00;"${prefix}"#,##0.00;"${prefix}"0.00`;
+  const sym=(S.settings.currency||'₹').replace(/"/g,'""'), prefix=(direction==='Received'?'−':'')+sym;
+  return `"${prefix}"#,##0.00;"${prefix}"#,##0.00;"${sym}"0.00`;
 };
 const SET_CAT_FIRST = 18;   // first category row on the Settings sheet
 const xCatList = () => S.categories.slice().sort((a,b) => a.name<b.name?-1:a.name>b.name?1:0);
@@ -3675,7 +3828,7 @@ const SAL_X = [['ym','Month'],['basic','Basic'],['hra','HRA'],['conAll','Conveya
 // The display uses the same financial direction as the web app; the numeric input remains authoritative.
 const xSignedFormat = sign => {const prefix=(sign+(S.settings.currency||'₹')).replace(/"/g,'""');return `"${prefix}"#,##0.00;"${prefix}"#,##0.00;"${prefix}"0.00`;};
 function xAmtStyle(t){
-  if(t.type==='Cashflow')return xTD({mono:1,b:1,h:'right',color:t.cf==='Received'?XC.green:XC.red,nf:xCashflowFormat(t.cf)});
+  if(t.type==='Cashflow')return xTD({mono:1,b:1,h:'right',color:t.cf==='Received'?XC.red:XC.green,nf:xCashflowFormat(t.cf)});
   const plus=(t.type==='Income')===(t.amount>=0),sign=t.type==='Investment'?'▸':plus?'+':'−',color=t.type==='Investment'?XC.brassDark:plus?XC.green:XC.red;
   return xTD({mono:1,b:1,h:'right',color,nf:xSignedFormat(sign)});
 }
@@ -3683,12 +3836,17 @@ const xInput = o => ({font:{name:'Consolas', sz: o && o.sz || 11, b:1, color:XC.
 
 function xDash(sb){
   const sh = new XSheet('Dashboard', sb, XC.ink), Y = ui.year, F = inr();
-  sh.width(1,1,2.5); sh.width(2,9,15.5); sh.width(10,10,2.5);
+  sh.width(1,1,2.5); sh.width(2,13,15.5);
   const nm = (S.settings.name || '').split(' ')[0];
-  xHead(sh, (nm ? nm + "'s" : 'Your') + ' Finance Executive Dashboard', `Smart insights into your money, at a glance  ·  Last updated ${lastUpdated() ? niceDate(lastUpdated()) : '—'}  ·  Exported ${niceDate(today())}`, 9);
+  xHead(sh,{f:`IF(TRIM(Settings!$C$12)="","Your",LEFT(TRIM(Settings!$C$12),FIND(" ",TRIM(Settings!$C$12)&" ")-1)&"'s")&" Finance Executive Dashboard"`,v:(nm ? nm + "'s" : 'Your') + ' Finance Executive Dashboard'}, {f:`"Live workbook reports · Exported ${niceDate(today())}"&IF(Transactions!$O$1+MAX(Transactions!$AD$7:$AD$${XR})>$O$1," · Expense category view capacity exceeded","")`,v:`Live workbook reports · Exported ${niceDate(today())}`}, 9);
   sh.put(3,2,'YEAR',{font:{sz:9,b:1,color:XC.cool}, v:'center', indent:1}); sh.put(3,3,Y,xInput({nf:'0'}));
-  sh.allowEdit(3,3,3,3);xYearValidation(sh,11,'C3');
+  sh.allowEdit(3,3,3,3);const liveYears=xYearValidation(sh,14,'C3');
   sh.put(3,4,'◂ select a year from transaction entries.',{font:{sz:9,i:1,color:XC.muted}, v:'center', indent:1}); sh.merge(3,4,3,9); sh.rowH[3] = 20;
+  sh.put(3,10,'ANNUAL CHART END YEAR',{font:{sz:9,b:1,color:XC.cool},v:'center'});sh.merge(3,10,3,11);
+  sh.put(3,12,'',xInput({nf:'0'}));sh.allowEdit(3,3,12,12);
+  sh.put(3,13,'Blank = latest',{font:{sz:9,i:1,color:XC.muted},v:'center'});
+  sh.valid.push({ref:'L3',f:`OFFSET($${liveYears.letter}$2,0,0,MAX(1,COUNT($${liveYears.letter}$2:$${liveYears.letter}$${liveYears.last})),1)`,error:'Choose a recorded year or clear to follow the latest year.'});
+
   const inY = S.transactions.filter(t => yr(t) === Y), inP = S.transactions.filter(t => yr(t) === Y-1);
   const A = agg(inY), P = agg(inP), ALL = agg(S.transactions), ratio = A.income ? A.expense / A.income : 0;
   const dI = xDelta(A.income, P.income, true, Y-1), dE = xDelta(A.expense, P.expense, false, Y-1), dV = xDelta(A.inv, P.inv, null, Y-1), dN = xDelta(A.net, P.net, true, Y-1), dC = xDelta(A.cash, P.cash, null, Y-1);
@@ -3704,51 +3862,56 @@ function xDash(sb){
     sh.put(r,3, {f:sumType('Income', mRange('$C$3', i+1)), v:m.income}, xTD({mono:1, nf:F, h:'right'}));
     sh.put(r,4, {f:sumType('Expense', mRange('$C$3', i+1)), v:m.expense}, xTD({mono:1, nf:F, h:'right'}));
     sh.put(r,5, {f:sumType('Investment', mRange('$C$3', i+1)), v:m.inv}, xTD({mono:1, nf:F, h:'right'}));
-    sh.put(r,6, {f:sumType('Cashflow', mRange('$C$3', i+1)), v:m.cash}, xTD({mono:1, nf:F, h:'right'}));
+    sh.put(r,6, {f:sumType('Cashflow', mRange('$C$3', i+1)), v:m.cash}, xTD({mono:1, nf:xCfNetFormat(), h:'right'}));
     sh.put(r,7, {f:`C${r}-D${r}-E${r}-F${r}`, v:m.net}, xTD({mono:1, nf:F, h:'right', color:posNeg(m.net)}));
     sh.put(r,8, {f:`IF(C${r}>0,G${r}/C${r},0)`, v:m.rate}, xTD({mono:1, nf:'0.0%', h:'right', color:posNeg(m.rate)})); r++;
   });
   const mLast = r-1, mTot = r, tot = {font:{name:'Consolas', sz:10, b:1, color:XC.text}, fill:XC.brassTint, border:{t:['thin', XC.brass]}, h:'right', v:'center'};
   sh.put(r,2,'Total', {...tot, h:'left', font:{sz:10, b:1, color:XC.text}});
-  [3,4,5,6].forEach(c => sh.put(r, c, {f:`SUM(${colName(c)}${mFirst}:${colName(c)}${mLast})`, v:[A.income, A.expense, A.inv, A.cash][c-3]}, {...tot, nf:F}));
+  [3,4,5,6].forEach(c => sh.put(r, c, {f:`SUM(${colName(c)}${mFirst}:${colName(c)}${mLast})`, v:[A.income, A.expense, A.inv, A.cash][c-3]}, {...tot, nf:c===6?xCfNetFormat():F}));
   sh.put(r,7, {f:`C${r}-D${r}-E${r}-F${r}`, v:A.net}, {...tot, nf:F, font:{...tot.font, color:posNeg(A.net)}});
   sh.put(r,8, {f:`IF(C${r}>0,G${r}/C${r},0)`, v:A.rate}, {...tot, nf:'0.0%', font:{...tot.font, color:posNeg(A.rate)}}); r += 2;
 
-  const catSet = new Set(S.categories.filter(c => catAllows(c,'Expense')).map(c => c.name));
-  S.transactions.forEach(t => { if (t.type === 'Expense' && t.category) catSet.add(t.category); });
-  const catY = Object.create(null); inY.filter(t => t.type === 'Expense').forEach(t => { catY[t.category] = (catY[t.category] || 0) + t.amount; });
-  const cats = [...catSet].map(n => [n, catY[n] || 0]).sort((a,b) => b[1]-a[1] || a[0].localeCompare(b[0]));
-  xH3(sh, r, 2, 4, 'Expenses by category  ·  selected year'); r++;
-  ['Category','Amount','Share'].forEach((h, i) => sh.put(r, 2+i, h, xTH(i ? 'right' : 'left'))); const cHead = r; r++;
-  const cFirst = r, cLast = r + cats.length - 1, cTot = cats.reduce((a,[,v]) => a + v, 0);
-  cats.forEach(([n, v]) => { sh.put(r,2,n,xTD({b:1}));
-    sh.put(r,3,{f:`${xExpenseByCategory(`$B${r}`,'DATE($C$3,1,1)','DATE($C$3+1,1,1)')}`, v}, xTD({mono:1, nf:F, h:'right'}));
-    sh.put(r,4,{f:`IF(SUM(C$${cFirst}:C$${cLast})>0,C${r}/SUM(C$${cFirst}:C$${cLast}),0)`, v:cTot ? v/cTot : 0}, xTD({mono:1, nf:'0.0%', h:'right', color:XC.cool})); r++; });
-  if (!cats.length){ sh.put(r,2,'No expense categories yet.', xTD({color:XC.muted})); r++; }
-  r++;
-
-  const ys=xYearList();
-  const selectedExtra=ys.includes(Y)?'':Y, chartYears=[...ys,selectedExtra];
-  xH3(sh,r,2,9,'Year-wise summary');r++;
-  ['Year','Income','Expense','Investment','Cashflow','Balance','Savings Rate','Overall Balance'].forEach((h,i)=>sh.put(r,2+i,h,xTH(i?'right':'left')));const yHead=r;r++;
-  const yFirst=r,yData=[];
-  chartYears.forEach((yy,i)=>{
-    const a=agg(yy===''?[]:S.transactions.filter(t=>yr(t)===yy)),cu=yy===Y,bg=cu?XC.brassTint:XC.card,extra=i===ys.length;
-    yData.push(a);
-    const yearCell=extra?{f:`IF(AND(COUNTIF($B$${yFirst}:$B$${yFirst+ys.length-1},$C$3)=0,COUNTIFS(${yRange('$C$3')})>0),$C$3,"")`,v:yy}:yy;
-    sh.put(r,2,yearCell,xTD({b:1,fill:bg,nf:'0',h:'left'}));
-    const guard=f=>extra?`IF($B${r}="","",${f})`:f;
-    const value=v=>yy===''?'':v;
-    ['Income','Expense','Investment','Cashflow'].forEach((type,j)=>sh.put(r,3+j,{f:guard(sumType(type,yRange(`$B${r}`))),v:value([a.income,a.expense,a.inv,a.cash][j])},xTD({mono:1,nf:F,h:'right',fill:bg,b:cu})));
-    sh.put(r,7,{f:guard(`C${r}-D${r}-E${r}-F${r}`),v:value(a.net)},xTD({mono:1,nf:F,h:'right',fill:bg,b:cu,color:posNeg(a.net)}));
-    sh.put(r,8,{f:guard(`IF(C${r}>0,G${r}/C${r},0)`),v:value(a.rate)},xTD({mono:1,nf:'0.0%',h:'right',fill:bg,b:cu,color:posNeg(a.rate)}));
-    const through=`${TR('B')},"<"&DATE($B${r}+1,1,1)`,cum=agg(yy===''?[]:S.transactions.filter(t=>yr(t)<=yy)).net;
+  const catSet=new Set(S.categories.filter(c=>catAllows(c,'Expense')).map(c=>c.name)),history=[...new Set(S.transactions.filter(t=>t.type==='Expense'&&t.category&&!catSet.has(t.category)).slice().sort((a,b)=>a.date.localeCompare(b.date)||a.id-b.id).map(t=>t.category))];
+  const currentCats=xCatList().filter(c=>catAllows(c,'Expense')).map(c=>c.name),rawCats=[...currentCats,...history];
+  const catY=Object.create(null);inY.filter(t=>t.type==='Expense').forEach(t=>{catY[t.category]=(catY[t.category]||0)+t.amount;});
+  const cats=rawCats.map((n,i)=>[n,catY[n]||0,i]).sort((a,b)=>b[1]-a[1]||a[2]-b[2]);
+  const catCap=xCatList().length+X_CAT_SPARE+xHistoryCap(),catEnd=catCap+1;
+  for(const c of [15,16,17])sh.hidden.add(c);
+  sh.put(1,15,{f:`MIN(${catCap},Transactions!$O$1+MAX(Transactions!$AD$7:$AD$${XR}))`,v:cats.length},xTD());
+  const ranks=new Map(cats.map(([n],i)=>[n,i+1]));
+  for(let i=0;i<catCap;i++){
+    const h=i+2,n=i+1,cat=rawCats[i],amt=cat?catY[cat]||0:'';
+    sh.put(h,15,{f:`IF(${n}>$O$1,"",IF(${n}<=Transactions!$O$1,INDEX(Transactions!$O$2:$O$${xCatList().length+X_CAT_SPARE+1},${n})&"",IFERROR(INDEX(Transactions!$D$7:$D$${XR},MATCH(${n}-Transactions!$O$1,Transactions!$AD$7:$AD$${XR},0)),"")))`,v:cat||''},xTD());
+    sh.put(h,16,{f:`IF(O${h}="","",${xExpenseByCategory('O'+h,'DATE($C$3,1,1)','DATE($C$3+1,1,1)')})`,v:amt},xTD());
+    sh.put(h,17,{f:`IF(O${h}="","",COUNTIF($P$2:INDEX($P$2:$P$${catEnd},MAX(1,$O$1)),">"&P${h})+COUNTIF($P$2:P${h},P${h}))`,v:ranks.get(cat)||''},xTD());
+  }
+  // Both live summary tables start together to avoid a long blank gap between expandable reports.
+  const xCategoryAmountFormat='"'+String(S.settings.currency||'₹').replace(/"/g,'""')+'"#,##0.00;-"'+String(S.settings.currency||'₹').replace(/"/g,'""')+'"#,##0.00';
+  const summaryTitle=r,cHead=r+1,cFirst=r+2,cLast=cFirst+catCap-1,cTot=cats.reduce((a,[,v])=>a+v,0);
+  xH3(sh,summaryTitle,2,4,'Expenses by category · selected year');
+  ['Category','Amount','Share'].forEach((h,i)=>sh.put(cHead,2+i,h,xTH(i?'right':'left')));
+  for(let i=0;i<catCap;i++){
+    const rr=cFirst+i,n=i+1,[cat,v]=cats[i]||['',''],idx=`MATCH(${n},$Q$2:$Q$${catEnd},0)`;
+    sh.put(rr,2,{f:`IF(${n}>$O$1,"",IFERROR(INDEX($O$2:$O$${catEnd},${idx}),""))`,v:cat},xTD({b:1}));
+    sh.put(rr,3,{f:`IF(B${rr}="","",IFERROR(INDEX($P$2:$P$${catEnd},${idx}),0))`,v:cat?v:''},xTD({mono:1,nf:xCategoryAmountFormat,h:'right'}));
+    sh.put(rr,4,{f:`IF(B${rr}="","",IF(SUM($P$2:$P$${catEnd})>0,C${rr}/SUM($P$2:$P$${catEnd}),0))`,v:cat?(cTot?v/cTot:0):''},xTD({mono:1,nf:'0.0%',h:'right',color:XC.cool}));
+  }
+  const ys=xYearList(),chartYears=ys.slice(),yHead=cHead,yFirst=cFirst,yLast=yFirst+liveYears.slots-1,yData=[];
+  xH3(sh,summaryTitle,6,13,'Year-wise summary');
+  ['Year','Income','Expense','Investment','Cashflow','Balance','Savings Rate','Overall Balance'].forEach((h,i)=>sh.put(yHead,6+i,h,xTH(i?'right':'left')));
+  for(let i=0;i<liveYears.slots;i++){
+    const rr=yFirst+i,yy=chartYears[i]??'',a=agg(yy===''?[]:S.transactions.filter(t=>yr(t)===yy)),guard=f=>`IF($F${rr}="","",${f})`,value=v=>yy===''?'':v;
+    if(yy!=='')yData.push(a);
+    sh.put(rr,6,{f:`IF(${liveYears.letter}${i+2}="","",${liveYears.letter}${i+2})`,v:yy},xTD({b:1,nf:'0'}));
+    ['Income','Expense','Investment','Cashflow'].forEach((type,j)=>sh.put(rr,7+j,{f:guard(sumType(type,yRange(`$F${rr}`))),v:value([a.income,a.expense,a.inv,a.cash][j])},xTD({mono:1,nf:j===3?xCfNetFormat():F,h:'right'})));
+    sh.put(rr,11,{f:guard(`G${rr}-H${rr}-I${rr}-J${rr}`),v:value(a.net)},xTD({mono:1,nf:F,h:'right'}));
+    sh.put(rr,12,{f:guard(`IF(G${rr}>0,K${rr}/G${rr},0)`),v:value(a.rate)},xTD({mono:1,nf:'0.0%',h:'right'}));
+    const through=`${TR('B')},"<"&DATE($F${rr}+1,1,1)`,cum=agg(yy===''?[]:S.transactions.filter(t=>yr(t)<=yy)).net;
     const calc=`${sumType('Income',through)}-${sumType('Expense',through)}-${sumType('Investment',through)}-${sumType('Cashflow',through)}`;
-    sh.put(r,9,{f:guard(calc),v:value(cum)},xTD({mono:1,nf:F,h:'right',fill:bg,b:1,color:posNeg(cum)}));r++;
-  });
-  const yLast=r-1;r++;
-
-
+    sh.put(rr,13,{f:guard(calc),v:value(cum)},xTD({mono:1,nf:F,h:'right',b:1}));
+  }
+  sh.cfs.push({ref:`F${yFirst}:M${yLast}`,dxf:xDxf({fill:XC.brassTint,b:1}),formula:`AND($F${yFirst}<>"",$F${yFirst}=$C$3)`});
   // ---- KPI cards (formulas pointing at the tables above)
   const prevSum = type => sumType(type, `${TR('B')},">="&DATE($C$3-1,1,1),${TR('B')},"<"&DATE($C$3,1,1)`);
   const deltaF = (cell, prevExpr, d) => ({f:`IF(${prevExpr}=0,"no "&($C$3-1)&" data",IF(${cell}>=${prevExpr},"▲ ","▼ ")&TEXT(ABS(${cell}-${prevExpr})/ABS(${prevExpr}),"0.0%")&" vs "&($C$3-1))`, v:d.t});
@@ -3756,7 +3919,7 @@ function xDash(sb){
   xCard(sh, 4, 2,3, XC.blue,   'Total Income',     {f:`C${mTot}`, v:A.income},  F, XC.text, deltaF(`C${mTot}`, prevSum('Income'), dI), XC.muted);
   xCard(sh, 4, 4,5, XC.red,    'Total Expense',    {f:`D${mTot}`, v:A.expense}, F, XC.text, deltaF(`D${mTot}`, prevSum('Expense'), dE), XC.muted);
   xCard(sh, 4, 6,7, XC.purple, 'Total Investment', {f:`E${mTot}`, v:A.inv},     F, XC.text, deltaF(`E${mTot}`, prevSum('Investment'), dV), XC.muted);
-  xCard(sh, 4, 8,9, XC.teal,   'Total Cashflow',   {f:`F${mTot}`, v:A.cash},    F, XC.text, deltaF(`F${mTot}`, prevSum('Cashflow'), dC), XC.muted);
+  xCard(sh, 4, 8,9, XC.teal,   'Total Cashflow',   {f:`F${mTot}`, v:A.cash},    xCfNetFormat(), XC.text, deltaF(`F${mTot}`, prevSum('Cashflow'), dC), XC.muted);
   const nb = Math.min(10, Math.round(ratio * 10));
   xCard(sh, 8, 2,3, XC.green,  'Balance',      {f:`G${mTot}`, v:A.net},     F, posNeg(A.net), deltaF(`G${mTot}`, prevNet, dN), XC.muted);
   xCard(sh, 8, 4,5, XC.brass,  'Savings Rate', {f:`H${mTot}`, v:A.rate}, '0.0%', posNeg(A.rate), '', XC.muted);
@@ -3764,11 +3927,11 @@ function xDash(sb){
   xCard(sh, 8, 8,9, XC.brass,  'Expense-to-Income', {f:`IF(C${mTot}>0,D${mTot}/C${mTot},0)`, v:A.income ? ratio : 0}, '0.0%', XC.text,
     {f:`REPT("█",MIN(10,ROUND(H9*10,0)))&REPT("░",10-MIN(10,ROUND(H9*10,0)))&"  lower is healthier"`, v:'█'.repeat(nb) + '░'.repeat(10 - nb) + '  lower is healthier'}, XC.brassDark);
   sh.rowH[7] = 8; sh.rowH[11] = 10; sh.rowH[15] = 10; sh.rowH[19] = 10;
-  const sub0 = `"all years · since "&TEXT(MIN(${TR('B')}),"mmm yyyy")`, since = S.transactions.reduce((mn, t) => (!mn || t.date < mn) ? t.date : mn, ''), subV = 'all years · since ' + (since ? MONTHS[+since.slice(5,7)-1].slice(0,3) + ' ' + since.slice(0,4) : '—');
+  const sub0 = `"all years · since "&IF(COUNT(${TR('B')})=0,"—",TEXT(MIN(${TR('B')}),"mmm yyyy"))`, since = S.transactions.reduce((mn, t) => (!mn || t.date < mn) ? t.date : mn, ''), subV = 'all years · since ' + (since ? MONTHS[+since.slice(5,7)-1].slice(0,3) + ' ' + since.slice(0,4) : '—');
   xCard(sh, 12, 2,3, XC.blue,   'All-time Income',     {f:sumAll('Income'), v:ALL.income},   F, XC.text, {f:sub0, v:subV}, XC.muted);
   xCard(sh, 12, 4,5, XC.red,    'All-time Expense',    {f:sumAll('Expense'), v:ALL.expense}, F, XC.text, {f:sub0, v:subV}, XC.muted);
   xCard(sh, 12, 6,7, XC.purple, 'All-time Investment', {f:sumAll('Investment'), v:ALL.inv},  F, XC.text, {f:sub0, v:subV}, XC.muted);
-  xCard(sh, 12, 8,9, XC.teal,   'All-time Cashflow',   {f:sumAll('Cashflow'), v:ALL.cash},   F, XC.text, {f:`"lending net · given − received"`, v:'lending net · given − received'}, XC.muted);
+  xCard(sh, 12, 8,9, XC.teal,   'All-time Cashflow',   {f:sumAll('Cashflow'), v:ALL.cash},   xCfNetFormat(), XC.text, {f:`"lending net · given − received"`, v:'lending net · given − received'}, XC.muted);
   xCard(sh, 16, 2,3, XC.green,  'Overall Balance', {f:'B13-D13-F13-H13', v:ALL.net}, F, posNeg(ALL.net),
     {f:`"Income − Expense − Investment − Cashflow"`, v:'Income − Expense − Investment − Cashflow'}, XC.muted);
   xCard(sh, 16, 4,5, XC.red,    'Cashflow · Given',    {f:xCashflowSum('Given'), v:ALL.given}, F, XC.text, {f:sub0, v:subV}, XC.muted);
@@ -3781,13 +3944,28 @@ function xDash(sb){
   sh.charts.push({c1:1, r1:19, c2:9, r2:36, spec:{title:'Monthly Income vs Expenses + Balance', catRef: rng(2, mFirst, mLast), cats: MS,
     bars:[ser(3,'Income',mFirst,mLast,XCH.income,months.map(m=>m.income)), ser(4,'Expense',mFirst,mLast,XCH.expense,months.map(m=>m.expense)), ser(5,'Investment',mFirst,mLast,XCH.inv,months.map(m=>m.inv))],
     lines:[ser(7,'Balance',mFirst,mLast,XCH.net,months.map(m=>m.net),1)]}});
-  if (cats.length){ const top = cats.slice(0, 12), last = cFirst + top.length - 1;
-    sh.charts.push({c1:1, r1:37, c2:9, r2:56, spec:{title:'Top Categories  ·  expenses (selected year)', catRef: rng(2, cFirst, last), cats: top.map(c=>c[0]), horizontal:true,
-      bars:[{name:'Amount', nameRef:`Dashboard!$C$${cHead}`, ref: rng(3, cFirst, last), color:XCH.expense, vals: top.map(c=>c[1])}]}}); }
-  const yser = (c, head, color, vals, dash) => ({name: head, nameRef:`Dashboard!$${colName(c)}$${yHead}`, ref: rng(c, yFirst, yLast), color, vals, dash});
-  sh.charts.push({c1:1, r1:57, c2:9, r2:76, spec:{title:'Annual Income vs Expenses + Balance Trend', catRef: rng(2, yFirst, yLast), cats: chartYears.map(String),
-    bars:[yser(3,'Income',XCH.income,yData.map(a=>a.income)), yser(4,'Expense',XCH.expense,yData.map(a=>a.expense)), yser(5,'Investment',XCH.inv,yData.map(a=>a.inv))],
-    lines:[yser(7,'Balance',XCH.net,yData.map(a=>a.net),1)]}});
+  const top=cats.slice(0,12),topSlots=12;
+  sh.charts.push({c1:1,r1:37,c2:9,r2:56,spec:{title:'Top Categories · expenses (selected year)',catRef:rng(2,cFirst,cFirst+topSlots-1),cats:Array.from({length:topSlots},(_,i)=>top[i]?.[0]||''),horizontal:true,
+    bars:[{name:'Amount',nameRef:`Dashboard!$C$${cHead}`,ref:rng(3,cFirst,cFirst+topSlots-1),color:XCH.expense,vals:Array.from({length:topSlots},(_,i)=>top[i]?.[1]??null)}]}});
+  // Native charts are directly linked to a rolling window of live annual-table rows.
+  // A blank end-year control tracks the latest recorded year. Choose an older year to inspect prior history.
+  const chartSlots=Math.min(liveYears.slots,Math.max(12,chartYears.length+4)),yCount=`COUNT($${liveYears.letter}$2:$${liveYears.letter}$${liveYears.last})`,
+    yEnd=`IF($L$3="",${yCount},IFERROR(MATCH($L$3,$${liveYears.letter}$2:$${liveYears.letter}$${liveYears.last},0),${yCount}))`;
+  [18,19,20,21,22,23].forEach(c=>sh.hidden.add(c));
+  sh.put(1,18,{f:yEnd,v:chartYears.length},xTD());sh.put(2,18,{f:`MAX(1,$R$1-${chartSlots}+1)`,v:Math.max(1,chartYears.length-chartSlots+1)},xTD());
+  const seriesCols=[6,7,8,9,11],cacheRows=chartYears.map((y,i)=>[String(y),yData[i].income,yData[i].expense,yData[i].inv,yData[i].net]).slice(-chartSlots);
+  for(let i=0;i<chartSlots;i++){
+    const rr=i+2,idx=`$R$2+${i}`;
+    seriesCols.forEach((c,j)=>{
+      const col=colName(c),source=`$${col}$${yFirst}:$${col}$${yLast}`;
+      sh.put(rr,19+j,{f:`IF(${idx}>$R$1,${j===0?'""':'NA()'},INDEX(${source},${idx})${j===0?'&""':''})`,v:cacheRows[i]?.[j]??''},xTD());
+    });
+  }
+  const chartValues=j=>Array.from({length:chartSlots},(_,i)=>cacheRows[i]?.[j]??null);
+  const yser=(c,head,color,j,dash)=>({name:head,nameRef:`Dashboard!$${colName(c)}$${yHead}`,ref:rng(19+j,2,chartSlots+1),color,vals:chartValues(j),dash});
+  sh.charts.push({c1:1,r1:57,c2:9,r2:76,spec:{title:`Annual Income vs Expenses + Balance Trend · up to ${chartSlots} years`,catRef:rng(19,2,chartSlots+1),cats:chartValues(0).map(x=>x??''),plotVisOnly:false,
+    bars:[yser(7,'Income',XCH.income,1),yser(8,'Expense',XCH.expense,2),yser(9,'Investment',XCH.inv,3)],
+    lines:[yser(11,'Balance',XCH.net,4,1)]}});
   return sh;
 }
 
@@ -3811,12 +3989,12 @@ function xCfDescPerson(r){
 function xTx(sb, template=false){
   const sh = new XSheet('Transactions', sb, XC.brass), list = S.transactions.slice().sort((a,b) => a.date.localeCompare(b.date) || a.id - b.id), A = agg(list), F = inr(), cs = S.settings.currency || '₹';
   sh.width(1,1,2.5); sh.width(2,2,14); sh.width(3,3,36); sh.width(4,4,16); sh.width(5,5,13); sh.width(6,6,14); sh.width(7,7,28); sh.width(8,8,21); sh.width(9,9,15);
-  xHead(sh, 'All Transactions', `${list.length} entries · Choose Type first. Dark-red cells need attention. Cashflow: select Person or use Given/Received shortcuts.`, 10);
+  xHead(sh, 'All Transactions', {f:`COUNT(Transactions!$V$7:$V$${XR})&" entries · Choose Type first. Dark-red cells need attention."&IF(MAX($L$7:$L$${XR})>$W$1," · Person list capacity exceeded","")&IF(${xPaySeeds().length}+MAX($Z$7:$Z$${XR})>$AC$1," · Payment list capacity exceeded","")`,v:`${list.length} entries · Choose Type first. Dark-red cells need attention.`}, 10);
   xCard(sh, 3, 2,3, XC.blue,   'Income',     {f:sumAll('Income'), v:A.income}, F, XC.text);
   xCard(sh, 3, 4,5, XC.red,    'Expense',    {f:sumAll('Expense'), v:A.expense}, F, XC.text);
   xCard(sh, 3, 6,7, XC.purple, 'Investment', {f:sumAll('Investment'), v:A.inv}, F, XC.text);
   xCard(sh, 3, 8,8, XC.green,  'Balance',    {f:'B4-D4-F4-I4', v:A.net}, F, posNeg(A.net));
-  xCard(sh, 3, 9,9, XC.brass,  'Cashflow',   {f:sumAll('Cashflow'), v:A.cash}, F, XC.text);
+  xCard(sh, 3, 9,9, XC.brass,  'Cashflow',   {f:sumAll('Cashflow'), v:A.cash}, xCfNetFormat(), XC.text);
   sh.width(10,10,20); sh.width(11,11,28); sh.width(21,21,16);
   xCard(sh, 3, 10,10, XC.teal, 'Transactions', {f:`COUNT(${TR('B')})`, v:list.length}, '0', XC.text);
   sh.rowH[5] = 6;
@@ -3850,12 +4028,12 @@ function xTx(sb, template=false){
     {ref:`E7:E${end}`, dxf:xDxf({color:XC.purple,fill:XC.purpleTint,b:1}), formula:`$E7="Investment"`}, {ref:`E7:E${end}`, dxf:xDxf({color:XC.brassDark,fill:XC.brassTint,b:1}), formula:`$E7="Cashflow"`},
     {ref:`H7:H${end}`, dxf:xDxf({color:XC.green,b:1,nf:xSignedFormat('+')}), formula:'AND(ISNUMBER($H7),OR(AND($E7="Income",$H7>=0),AND($E7="Expense",$H7<0)))'},
     {ref:`H7:H${end}`, dxf:xDxf({color:XC.red,b:1,nf:xSignedFormat('−')}), formula:'AND(ISNUMBER($H7),OR(AND($E7="Expense",$H7>=0),AND($E7="Income",$H7<0)))'},
-    {ref:`H7:H${end}`, dxf:xDxf({color:XC.red,b:1,nf:xCashflowFormat('Given')}), formula:`AND($E7="Cashflow",$I7="Given")`},
-    {ref:`H7:H${end}`, dxf:xDxf({color:XC.green,b:1,nf:xCashflowFormat('Received')}), formula:`AND($E7="Cashflow",$I7="Received")`},
+    {ref:`H7:H${end}`, dxf:xDxf({color:XC.green,b:1,nf:xCashflowFormat('Given')}), formula:`AND($E7="Cashflow",$I7="Given")`},
+    {ref:`H7:H${end}`, dxf:xDxf({color:XC.red,b:1,nf:xCashflowFormat('Received')}), formula:`AND($E7="Cashflow",$I7="Received")`},
     {ref:`H7:H${end}`, dxf:xDxf({color:XC.brassDark,b:1,nf:xSignedFormat('▸')}), formula:'$E7="Investment"'},
     {ref:`H7:H${end}`, dxf:xDxf({color:XC.text,b:1,nf:inr()}), formula:'OR($E7="",AND($E7="Cashflow",$I7<>"Given",$I7<>"Received"))'});
   sh.filter = `B6:U${end}`; sh.freeze = 6; sh.scrollTo = Math.max(7, nw - 22); sh.active = `B${nw}`;   // opens on the newest rows, cursor on the first empty row
-  const pays = [...new Set([...PAY.filter(Boolean), ...S.transactions.map(t => t.payment).filter(Boolean)])].filter(p => !p.includes(','));
+  const pays=xPaySeeds();
   const validDate='IFERROR(AND(ISNUMBER($B7),$B7=INT($B7),$B7>=DATE(1900,1,1),$B7<=DATE(9999,12,31),$B7<>60),FALSE)';
   const validType='OR($E7="Income",$E7="Expense",$E7="Investment",$E7="Cashflow")';
   const validDesc='OR($E7="Cashflow",LEN(TRIM($C7&""))>0)';
@@ -3873,24 +4051,22 @@ function xTx(sb, template=false){
     {ref:`J7:J${end}`,dxf:requiredDxf,formula:`AND($E7="Cashflow",${descDir}<>"",${descPerson}<>"",$J7<>"",LOWER($J7&"")<>LOWER(${descPerson}))`});
   // Dependent lists: a non-Cashflow row only has a blank choice. Person allows a warning override for new names; import blocks invalid non-Cashflow values.
   sh.hidden.add(13);sh.put(2,13,'Given',xTD());sh.put(3,13,'Received',xTD());sh.put(4,13,'',xTD());
-  const existingPeople=[...new Set(list.filter(t=>t.type==='Cashflow'&&t.name).map(t=>t.name))].sort((a,b)=>a.localeCompare(b,undefined,{sensitivity:'base',numeric:true}));
+  const peopleRaw=[...new Set(list.filter(t=>t.type==='Cashflow'&&t.name).map(t=>t.name))],pCap=xPeopleCap(),pLast=pCap+1;
   sh.valid.push({ref:`I7:I${XR}`,f:'INDIRECT(IF($E7="Cashflow","$M$2:$M$3","$M$4:$M$4"))',strict:true,error:'Choose Cashflow in Type before selecting Given or Received.'},
-    {ref:`J7:J${XR}`,f:`INDIRECT(IF($E7="Cashflow","$W$2:$W$${Math.max(2,existingPeople.length+1)}","$M$4:$M$4"))`,warn:'Select an existing person, or type a new name and confirm. Leave Person blank for other types.'});
-  sh.hidden.add(23); sh.put(1,23,'Existing people (A–Z)',xTH());
-  existingPeople.forEach((name,i)=>sh.put(i+2,23,name,xTD()));
-  if(!existingPeople.length)sh.put(2,23,'',xTD());
+    {ref:`J7:J${XR}`,f:'INDIRECT(IF($E7="Cashflow","$W$2:$W$"&MAX(2,$W$1+1),"$M$4:$M$4"))',warn:'Select an existing person, or type a new name and confirm. Leave Person blank for other types.'});
+  for(let i=0;i<pCap;i++)sh.put(i+2,24,{f:`IF(${i+1}>$W$1,"",IFERROR(INDEX($J$7:$J$${XR},MATCH(${i+1},$L$7:$L$${XR},0)),""))`,v:peopleRaw[i]||''},xTD());
+  xSortedList(sh,23,24,25,pCap,`MAX($L$7:$L$${XR})`,xSortText(peopleRaw),peopleRaw);
   sh.cfs.push({ref:`I7:J${end}`,dxf:xDxf({fill:XC.line,color:XC.muted}),formula:'AND($E7<>"Cashflow",I7="")'},
     {ref:`I7:J${end}`,dxf:requiredDxf,formula:'AND($E7<>"Cashflow",I7<>"")'});
-  sh.cfs.push({ref:`I7:I${end}`, dxf:xDxf({color:XC.red,fill:XC.redTint,b:1}), formula:`AND($E7="Cashflow",$I7="Given")`}, {ref:`I7:I${end}`, dxf:xDxf({color:XC.green,fill:XC.greenTint,b:1}), formula:`AND($E7="Cashflow",$I7="Received")`});
+  sh.cfs.push({ref:`I7:I${end}`, dxf:xDxf({color:XC.green,fill:XC.greenTint,b:1}), formula:`AND($E7="Cashflow",$I7="Given")`}, {ref:`I7:I${end}`, dxf:xDxf({color:XC.red,fill:XC.redTint,b:1}), formula:`AND($E7="Cashflow",$I7="Received")`});
   // Same-sheet list references avoid Excel's restrictions on cross-sheet data validation.
   // Settings M/N contain eligible category positions. N/O here compact those positions into live lists.
   sh.put(5,13,CF_NAME,xTD());
   const cl=xCatList(),last=xCatLast(),n=last-SET_CAT_FIRST+1,listEnd=n+1;
-  for(const [col,kind,source] of [[14,'Income','M'],[15,'Expense','N'],[19,'Investment','O']]){
-    sh.hidden.add(col);
-    const eligible=cl.filter(c=>c.name!==CF_NAME&&catAllows(c,kind)).map(c=>c.name), positions=`Settings!$${source}$${SET_CAT_FIRST}:$${source}$${last}`;
-    sh.put(1,col,{f:`COUNT(${positions})`,v:eligible.length},xTD());
-    for(let i=0;i<n;i++)sh.put(i+2,col,{f:`IFERROR(INDEX(Settings!$B$${SET_CAT_FIRST}:$B$${last},SMALL(${positions},${i+1}))&"","")`,v:eligible[i]||''},xTD());
+  for(const [col,kind,source,rawCol,rankCol] of [[14,'Income','M',32,33],[15,'Expense','N',34,35],[19,'Investment','O',36,37]]){
+    const eligible=cl.filter(c=>c.name!==CF_NAME&&catAllows(c,kind)).map(c=>c.name), positions=`Settings!$${source}$${SET_CAT_FIRST}:$${source}$${last}`,out=colName(col);
+    for(let i=0;i<n;i++)sh.put(i+2,rawCol,{f:`IF(${i+1}>$${out}$1,"",IFERROR(INDEX(Settings!$B$18:$B$${last},SMALL(${positions},${i+1}))&"",""))`,v:eligible[i]||''},xTD());
+    xSortedList(sh,col,rawCol,rankCol,n,`COUNT(${positions})`,xSortText(eligible),eligible);
   }
   sh.valid.push({ref:`D7:D${XR}`,f:'INDIRECT(IF($E7="Income","N2:N"&MAX(2,$N$1+1),IF($E7="Expense","O2:O"&MAX(2,$O$1+1),IF($E7="Investment","S2:S"&MAX(2,$S$1+1),IF($E7="Cashflow","M5","M4")))))',strict:true,error:'Choose Type first, then a matching Category. Add or change categories in Settings.'});
   sh.cfs.push({ref:`D7:D${end}`,dxf:xDxf({fill:XC.line,color:XC.muted}),formula:'OR(AND($E7="Cashflow",OR($D7="",$D7="Cashflow")),AND($E7="",$D7=""))'},
@@ -3904,7 +4080,26 @@ function xTx(sb, template=false){
   sh.hidden.add(18);sh.put(1,18,X_TX_REQUIRED_V1,xTD());sh.hidden.add(20);sh.put(1,20,X_CF_DESC_V2,xTD());
   const historicalBlank=list.filter(t=>t.type!=='Cashflow'&&!String(t.description??'').trim());
   historicalBlank.forEach((t,i)=>sh.put(i+2,18,xDescriptionKey(t),xTD()));
-  sh.valid.push({ref:`F7:F${XR}`, list:pays.join(','),quiet:true});
+  // Live payment vocabulary: original choices plus new modes typed in nondeleted rows.
+  // Historical expense names not in the current Settings list are retained in the dynamic report.
+  const payCap=xPaymentCap(), payLast=payCap+1, seedEnd=pays.length+1,seedRange=`$AA$2:$AA$${seedEnd}`,liveExpense=`$O$2:$O$${listEnd}`;
+  const activeExpense=new Set(cl.filter(c=>catAllows(c,'Expense')).map(c=>c.name)),historicNames=[...new Set(list.filter(t=>t.type==='Expense'&&t.category&&!activeExpense.has(t.category)).map(t=>t.category))];
+  const historyRanks=new Map(historicNames.map((name,i)=>[name,i+1])),seenHistory=new Set();
+  for(const col of [26,27,28,29,30,31])sh.hidden.add(col);
+  sh.put(6,26,'Payment order',xTH());sh.put(6,30,'Historical expense category order',xTH());
+  for(let i=0;i<pays.length;i++)sh.put(i+2,27,pays[i],xTD());
+  for(let r=7;r<=XR;r++){
+    const priorPay=`$Z$6:$Z${r-1}`,priorCat=`$AD$6:$AD${r-1}`,pay=`$F${r}`,cat=`$D${r}`,type=`$E${r}`,del=`$U${r}`;
+    sh.put(r,26,{f:`IF(OR(${pay}="",${pay}="${DEFAULT_PAYMENT}",${del}="Yes"),"",IF(SUMPRODUCT(${xExact(seedRange,pay)})>0,"",IF(SUMPRODUCT(--($U$7:$U${r}<>"Yes"),${xExact(`$F$7:$F${r}`,pay)})=1,MAX(${priorPay})+1,"")))`,v:''},xTD());
+    const entry=list[r-7],h=entry?.type==='Expense'?historyRanks.get(entry.category):0,first=!!h&&!seenHistory.has(entry.category);if(first)seenHistory.add(entry.category);
+    sh.put(r,30,{f:`IF(OR(${type}<>"Expense",${cat}="",${del}="Yes"),"",IF(SUMPRODUCT(${xExact(liveExpense,cat)})>0,"",IF(SUMPRODUCT(--($U$7:$U${r}<>"Yes"),--($E$7:$E${r}="Expense"),${xExact(`$D$7:$D${r}`,cat)})=1,MAX(${priorCat})+1,"")))`,v:first?h:''},xTD());
+  }
+  for(let i=0;i<payCap;i++){
+    const r=i+2,n=i+1;
+    sh.put(r,28,{f:i<pays.length?`AA${r}&""`:`IF(${n-pays.length}>MAX($Z$7:$Z$${XR}),"",IFERROR(INDEX($F$7:$F$${XR},MATCH(${n-pays.length},$Z$7:$Z$${XR},0)),""))`,v:pays[i]||''},xTD());
+  }
+  xSortedList(sh,29,28,31,payCap,`${pays.length}+MAX($Z$7:$Z$${XR})`,xSortText(pays),pays);
+  sh.valid.push({ref:`F7:F${XR}`,f:'$AC$2:INDEX($AC:$AC,MAX(2,$AC$1+1))',quiet:true});
   // Deleted rows are muted and crossed out across all visible transaction columns; other conditional formats do not apply.
   sh.cfs=sh.cfs.map(c=>({...c,formula:`AND($U7<>"Yes",${c.formula})`}));
   sh.cfs.unshift({ref:`B7:K${end} U7:U${end}`,dxf:xDxf({fill:XC.line,color:XC.muted,strike:true}),formula:'$U7="Yes"'});
@@ -3913,27 +4108,28 @@ function xTx(sb, template=false){
 
 function xCf(sb, template=false){   // People tracking only: every figure is a formula over the Transactions sheet (Cashflow + Person columns), so it follows the real data
   const sh = new XSheet('Cashflow', sb, XC.teal), F = inr(), ppl = template ? [{name:'Rahul', given:10000, received:5000, net:5000}] : (() => { const m = Object.create(null); S.transactions.filter(t => t.type === 'Cashflow' && t.name && t.cf).sort((a,b) => a.date.localeCompare(b.date) || a.id - b.id).forEach(t => { const k = String(t.name), p = m[k] ||= {name:k,given:0,received:0}; if (t.cf === 'Given') p.given += Math.abs(Number(t.amount)||0); else if (t.cf === 'Received') p.received += Math.abs(Number(t.amount)||0); }); return Object.values(m).map(p => ({...p,net:p.given-p.received})); })();
+  ppl.sort((a,b)=>a.name.localeCompare(b.name,undefined,{sensitivity:'base'}));
   const g = ppl.reduce((a,p) => a + p.given, 0), rc = ppl.reduce((a,p) => a + p.received, 0);
-  const BR = Math.max(ppl.length + 60, 120), LAST = 6 + BR;                    // balance rows prepared (spare rows stay blank until a name is typed)
+  const BR = xPeopleCap(), LAST = 6 + BR;                    // balance rows prepared (spare rows stay blank until a name is typed)
   sh.width(1,1,2.5); sh.width(2,2,34); sh.width(3,5,18); sh.width(6,6,14); sh.width(7,7,2.5);
-  xHead(sh, 'Cashflow', `${ppl.length} ${ppl.length===1?'person':'people'} · Edit Transactions to update balances.`, 6);
+  xHead(sh, 'Cashflow', {f:`MAX(Transactions!$L$7:$L$${XR})&" people · Positive means they owe you · Negative means you owe them"&IF(MAX(Transactions!$L$7:$L$${XR})>${BR}," · View capacity exceeded","")`,v:`${ppl.length} people · Positive means they owe you · Negative means you owe them`}, 6);
   xCard(sh, 3, 2,2, XC.red,   'Total Given',    {f:xCashflowSum('Given'), v:g}, F, XC.text);
   xCard(sh, 3, 3,3, XC.green, 'Total Received', {f:xCashflowSum('Received'), v:rc}, F, XC.text);
-  xCard(sh, 3, 4,4, XC.brass, 'Net (given − received)', {f:'B4-C4', v:g - rc}, F, XC.text);
-  xCard(sh, 3, 5,6, XC.teal,  'People tracked', {f:`COUNTIF($B$7:$B$${LAST},"?*")`, v:ppl.length}, '0', XC.text);
+  xCard(sh, 3, 4,4, XC.brass, 'Net (given − received)', {f:'B4-C4', v:g - rc}, xCfNetFormat(), XC.text);
+  xCard(sh, 3, 5,6, XC.teal,  'People tracked', {f:`MAX(Transactions!$L$7:$L$${XR})`, v:ppl.length}, '0', XC.text);
   sh.rowH[5] = 6;
   ['Person','Given','Received','Net balance','Status'].forEach((h, i) => sh.put(6, 2+i, h, xTH(i && i < 4 ? 'right' : i === 4 ? 'center' : 'left')));
   sh.rowH[6] = 22;
   for (let i = 0; i < BR; i++){ const r = 7 + i, p = ppl[i], net = p ? p.given - p.received : 0;
-    const st = !p ? '' : cfNetSide(net)>0 ? 'owes you' : cfNetSide(net)<0 ? 'you owe' : 'settled';
-    sh.put(r,2,{f:`IFERROR(INDEX(Transactions!$J$7:$J$${XR},MATCH(ROWS($B$7:$B${r}),Transactions!$L$7:$L$${XR},0)),"")`, v: p ? p.name : ''}, xTD({b:1}));
+    const st = !p ? '' : cfStatus(net);
+    sh.put(r,2,{f:`IF(ROW()-6>Transactions!$W$1,"",Transactions!W${i+2}&"")`, v: p ? p.name : ''}, xTD({b:1}));
     sh.put(r,3,{f:`IF($B${r}="","",${xPersonSum('Given',`$B${r}`)})`, v: p ? p.given : ''}, xTD({mono:1,nf:F,h:'right'}));
     sh.put(r,4,{f:`IF($B${r}="","",${xPersonSum('Received',`$B${r}`)})`, v: p ? p.received : ''}, xTD({mono:1,nf:F,h:'right'}));
-    sh.put(r,5,{f:`IF($B${r}="","",C${r}-D${r})`, v: p ? net : ''}, xTD({mono:1,b:1,nf:F,h:'right'}));
+    sh.put(r,5,{f:`IF($B${r}="","",C${r}-D${r})`, v: p ? net : ''}, xTD({mono:1,b:1,nf:xCfNetFormat(),h:'right'}));
     sh.put(r,6,{f:`IF($B${r}="","",IF(E${r}>=0.005,"owes you",IF(E${r}<=-0.005,"you owe","settled")))`, v: st}, xTD({b:1,h:'center'}));
   }
   const bl = `E7:F${LAST}`;
-  sh.cfs.push({ref:bl, dxf:xDxf({color:XC.brassDark,b:1}), formula:`AND(ISNUMBER($E7),$E7>=0.005)`}, {ref:bl, dxf:xDxf({color:XC.red,b:1}), formula:`AND(ISNUMBER($E7),$E7<=-0.005)`}, {ref:bl, dxf:xDxf({color:XC.green,b:1}), formula:`AND(ISNUMBER($E7),ABS($E7)<0.005)`});
+  sh.cfs.push({ref:bl, dxf:xDxf({color:XC.green,b:1}), formula:`AND(ISNUMBER($E7),$E7>=0.005)`}, {ref:bl, dxf:xDxf({color:XC.red,b:1}), formula:`AND(ISNUMBER($E7),$E7<=-0.005)`}, {ref:bl, dxf:xDxf({color:XC.green,b:1}), formula:`AND(ISNUMBER($E7),ABS($E7)<0.005)`});
   sh.freeze = 6; sh.active = `B${7 + ppl.length}`;
   return sh;
 }
@@ -3966,32 +4162,48 @@ function xSal(sb, template=false){
   sh.hidden.add(C._f);
   for(const k of ['medAll','advStat','internet'])if(![...list,...stored].some(rec=>!!Number(rec[k])||!!rec.descriptions?.[k]||!!rec.salaryTreatments?.[k]))sh.hidden.add(C[k]);
   xHead(sh,'Salary Tracker','All salary inputs are in this sheet. Edit visible pay fields; use Unhide columns for descriptions, treatments and technical metadata. Use the links below to jump to each table.',19);
-  const revFirst=6,revLast=revFirst+Math.max(1,revs.length)-1,fyH3=revLast+2,fyFirst=fyH3+2,fyLast=fyFirst+fys.length-1;
+  const monthSlots=list.length+48,revSlots=Math.max(1,monthSlots-1),fySlots=monthSlots;
+  const revFirst=6,revLast=revFirst+revSlots-1,fyH3=revLast+2,fyFirst=fyH3+2,fyLast=fyFirst+fySlots-1;
   const mH3=fyLast+3,mHead=mH3+1,mFirst=mHead+1,lastRow=mFirst+list.length-1,salEnd=lastRow+48;
   const eTitle=salEnd+2,eHead=eTitle+1,eFirst=eHead+1,eEnd=eFirst+extras.length+47;
   const hTitle=eEnd+2,hHead=hTitle+1,hFirst=hHead+1,hEnd=hFirst+leg.length+11;
   const rTitle=hEnd+2,rHead=rTitle+1,rFirst=rHead+1,rEnd=rFirst+stored.length+23;
   const rowOf={};list.forEach((m,i)=>rowOf[m.ym]=mFirst+i);
+  const prevCol=orderCol+1,revisionCol=orderCol+2,fyCol=orderCol+3,fyUniqueCol=orderCol+4;
+  [prevCol,revisionCol,fyCol,fyUniqueCol].forEach(c=>sh.hidden.add(c));
+  const prevL=colName(prevCol),revL=colName(revisionCol),fyL=colName(fyCol),fyUniqueL=colName(fyUniqueCol);
   const MR=c=>`$${c}$${mFirst}:$${c}$${salEnd}`;
   const extraRange=c=>`$${c}$${eFirst}:$${c}$${eEnd}`;
   const extraFormula=(b,kind,monthly)=>`SUMIFS(${extraRange('F')},${extraRange('B')},"Month",${extraRange('C')},">="&DATE(YEAR($B${b}),MONTH($B${b}),1),${extraRange('C')},"<"&DATE(YEAR($B${b}),MONTH($B${b})+1,1),${extraRange('E')},"${kind}")${monthly?'/12':''}`;
   const PCT='+0.0%;-0.0%;0.0%',CHG=`"+${S.settings.currency||'₹'}"#,##0;"−${S.settings.currency||'₹'}"#,##0`;
   sh.put(3,2,SAL_SINGLE_TAG,xTD({b:1}));sh.merge(3,2,3,3);
-  [['Monthly pay',mH3,4],['Custom components',eTitle,6],['Earlier years',hTitle,8],['Stored revisions',rTitle,10]].forEach(([label,target,c])=>{sh.put(3,c,label,{font:{b:1,color:XC.blue,sz:10},fill:XC.blueTint,h:'center',v:'center'});sh.merge(3,c,3,c+1);sh.link(cref(3,c),`'Salary'!B${target}`);});sh.rowH[3]=23;
+  [['Monthly pay',mH3,4],['Custom components',eTitle,6],['Earlier years',hTitle,8],['Stored revisions',rTitle,10],['Calculated revisions',4,12],['Financial years',fyH3,14]].forEach(([label,target,c])=>{sh.put(3,c,label,{font:{b:1,color:XC.blue,sz:10},fill:XC.blueTint,h:'center',v:'center'});sh.merge(3,c,3,c+1);sh.link(cref(3,c),`'Salary'!B${target}`);});sh.rowH[3]=23;
 
   xH3(sh,4,2,9,'Salary revisions · calculated from recorded months');
   ['Effective','In-hand / mo before','In-hand / mo after','In-hand %','Total CTC before','Total CTC after','CTC change','CTC %'].forEach((h,i)=>sh.put(5,2+i,h,xTH(i?'right':'left')));
-  let r=revFirst;if(!revs.length)sh.put(r,2,'No salary change recorded.',xTD({color:XC.muted}));
-  revs.slice().reverse().forEach(v=>{const a=rowOf[v.prevYm],b=rowOf[v.ym];sh.put(r,2,ymLabel(v.ym),xTD({b:1}));
-    sh.put(r,3,{f:`${raw('_f')}${a}`,v:v.ihFrom},xTD({mono:1,nf:F,h:'right'}));sh.put(r,4,{f:`${raw('_f')}${b}`,v:v.ihTo},xTD({mono:1,nf:F,h:'right'}));
-    sh.put(r,5,{f:`IF(C${r}>0,D${r}/C${r}-1,0)`,v:v.ihPct},xTD({mono:1,nf:PCT,h:'right'}));sh.put(r,6,{f:`${raw('_c')}${a}`,v:v.ctcFrom},xTD({mono:1,nf:F,h:'right'}));sh.put(r,7,{f:`${raw('_c')}${b}`,v:v.ctcTo},xTD({mono:1,nf:F,h:'right'}));
-    sh.put(r,8,{f:`G${r}-F${r}`,v:v.ctcChange},xTD({mono:1,nf:CHG,h:'right'}));sh.put(r,9,{f:`IF(F${r}>0,H${r}/F${r},0)`,v:v.ctcPct},xTD({mono:1,nf:PCT,h:'right'}));r++;});
+  // Revisions are recomputed from the previous chronological recorded month, even when rows are edited out of order.
+  const revisions=revs.slice().reverse(),fyCache=fys.slice().reverse();
+  for(let i=0;i<revSlots;i++){
+    const r=revFirst+i,n=i+1,v=revisions[i],effective=`$B${r}`,match=`MATCH(${effective},${MR('B')},0)`,prev=`INDEX(${MR(prevL)},${match})`,prior=`MATCH(${prev},${MR('B')},0)`,
+      f=(col,idx)=>`IF(${effective}="","",INDEX(${MR(col)},${idx}))`,guard=expr=>`IF(${effective}="","",${expr})`;
+    sh.put(r,2,{f:`IFERROR(LARGE(${MR(revL)},${n}),"")`,v:v?xDate(v.ym+'-01'):''},xTD({b:1,nf:'mmm yyyy'}));
+    sh.put(r,3,{f:f(raw('_f'),prior),v:v?v.ihFrom:''},xTD({mono:1,nf:F,h:'right'}));
+    sh.put(r,4,{f:f(raw('_f'),match),v:v?v.ihTo:''},xTD({mono:1,nf:F,h:'right'}));
+    sh.put(r,5,{f:guard(`IF(C${r}>0,D${r}/C${r}-1,0)`),v:v?v.ihPct:''},xTD({mono:1,nf:PCT,h:'right'}));
+    sh.put(r,6,{f:f(raw('_c'),prior),v:v?v.ctcFrom:''},xTD({mono:1,nf:F,h:'right'}));
+    sh.put(r,7,{f:f(raw('_c'),match),v:v?v.ctcTo:''},xTD({mono:1,nf:F,h:'right'}));
+    sh.put(r,8,{f:guard(`G${r}-F${r}`),v:v?v.ctcChange:''},xTD({mono:1,nf:CHG,h:'right'}));
+    sh.put(r,9,{f:guard(`IF(F${r}>0,H${r}/F${r},0)`),v:v?v.ctcPct:''},xTD({mono:1,nf:PCT,h:'right'}));
+  }
   xH3(sh,fyH3,2,7,'Financial years · calculated from recorded months');
   ['FY','Months','Gross','Bonus','In-hand','Avg / month'].forEach((h,i)=>sh.put(fyH3+1,2+i,h,xTH(i?'right':'left')));
-  r=fyFirst;fys.slice().reverse().forEach(a=>{const bg=a.fy===fyLabel(nowYm)?XC.brassTint:XC.card,lo=`DATE(VALUE(LEFT($B${r},4)),4,1)`,hi=`DATE(VALUE(LEFT($B${r},4))+1,4,1)`,win=`${MR('B')},">="&${lo},${MR('B')},"<"&${hi}`;
-    sh.put(r,2,a.fy,xTD({b:1,fill:bg}));sh.put(r,3,{f:`COUNTIFS(${win})`,v:a.months},xTD({mono:1,nf:'0',h:'right',fill:bg}));
-    [[raw('_g'),4,'gross'],[colName(bonusIndex),5,'bonus'],[raw('_i'),6,'inHand']].forEach(([col,c,key])=>sh.put(r,c,{f:`SUMIFS(${MR(col)},${win})`,v:a[key]},xTD({mono:1,nf:F,h:'right',fill:bg})));
-    sh.put(r,7,{f:`IF(C${r}>0,(F${r}-E${r})/C${r},0)`,v:a.months?(a.inHand-a.bonus)/a.months:0},xTD({mono:1,nf:F,h:'right',fill:bg}));r++;});
+  for(let i=0;i<fySlots;i++){
+    const r=fyFirst+i,n=i+1,a=fyCache[i],y=`LARGE(${MR(fyUniqueL)},${n})`,bg=XC.card,lo=`DATE(VALUE(LEFT($B${r},4)),4,1)`,hi=`DATE(VALUE(LEFT($B${r},4))+1,4,1)`,win=`${MR('B')},">="&${lo},${MR('B')},"<"&${hi}`,guard=f=>`IF($B${r}="","",${f})`;
+    sh.put(r,2,{f:`IFERROR(${y}&"-"&TEXT(MOD(${y}+1,100),"00"),"")`,v:a?a.fy:''},xTD({b:1,fill:bg}));
+    sh.put(r,3,{f:guard(`COUNTIFS(${win})`),v:a?a.months:''},xTD({mono:1,nf:'0',h:'right',fill:bg}));
+    [[raw('_g'),4,'gross'],[colName(bonusIndex),5,'bonus'],[raw('_i'),6,'inHand']].forEach(([col,c,key])=>sh.put(r,c,{f:guard(`SUMIFS(${MR(col)},${win})`),v:a?a[key]:''},xTD({mono:1,nf:F,h:'right',fill:bg})));
+    sh.put(r,7,{f:guard(`IF(C${r}>0,(F${r}-E${r})/C${r},0)`),v:a?(a.months?(a.inHand-a.bonus)/a.months:0):''},xTD({mono:1,nf:F,h:'right',fill:bg}));
+  }
   const totalRow=fyLast+1,legacyGross=leg.reduce((n,l)=>n+(l.gross||0),0);sh.put(totalRow,2,'Total',xTH('left'));
   [[raw('_g'),4,'gross'],[colName(bonusIndex),5,'bonus'],[raw('_i'),6,'inHand']].forEach(([col,c,key])=>sh.put(totalRow,c,{f:`SUM(${MR(col)})${key==='gross'?`+SUM($D$${hFirst}:$D$${hEnd})`:''}`,v:fys.reduce((n,a)=>n+a[key],0)+(key==='gross'?legacyGross:0)},xTD({b:1,nf:F,h:'right',fill:XC.brassTint})));
   xH3(sh,mH3,2,19,SAL_SECTIONS.month);
@@ -4008,7 +4220,7 @@ function xSal(sb, template=false){
   const cashFns={_g:sGross,_i:sInHand,_f:sInHandRev,_c:sCtc,_annualGross:sAnnualGrossComp,_annualTotal:sAnnualTotalComp};
   const readPay=(m,k)=>k==='employerPf'?salMonthlyValue(m,k):Number(m[k])||0;
   for(let b=mFirst;b<=salEnd;b++){
-    const m=list[b-mFirst],fml=formulaValues(b),prior=b>mFirst,guard=f=>m?f:`IF($B${b}="","",${f})`;
+    const m=list[b-mFirst],fml=formulaValues(b),prior=b>mFirst,guard=f=>`IF($B${b}="","",${f})`;
     colKeys.forEach(k=>{
       const c=C[k];
       if(k==='ym')sh.put(b,c,m?xDate(m.ym+'-01'):'',xTD({b:1,nf:'mmm yyyy',h:'left'}));
@@ -4020,6 +4232,13 @@ function xSal(sb, template=false){
     sh.put(b,removed,m?salRemovedKeys(m.removedSalaryRows,m).join(', '):'',xTD());
     SAL_KIND_X.forEach(([k])=>{const c=kindCol(k),def=SAL_KIND_DEFAULTS[k],prev=`${colName(c)}${b-1}`;sh.put(b,c,m?salKind(m,k):{f:`IF($B${b}="","",${prior&&k!=='incentive'?`IF(${prev}="","${def}",${prev})`:`"${def}"`})`,v:''},xTD());});
     sh.put(b,bonusIndex,{f:guard(fml.bonus),v:m?sBonus(m):''},calcStyle);sh.put(b,orderCol,m?salCleanRowOrder(m.salaryRowOrder,salCleanExtras(m.extraSalaryRows).length).join(', '):'',xTD());
+    const previous=m&&prior?list[b-mFirst-1]:null,previousDate=previous?xDate(previous.ym+'-01'):'';
+    const prevCell=`${prevL}${b}`,prevMatch=`MATCH(${prevCell},${MR('B')},0)`,year=m?Number(fyLabel(m.ym).slice(0,4)):'';
+    sh.put(b,prevCol,{f:`IF(ISNUMBER($B${b}),IF(COUNTIFS(${MR('B')},">0",${MR('B')},"<"&$B${b})=0,"",_xlfn.MAXIFS(${MR('B')},${MR('B')},">0",${MR('B')},"<"&$B${b})),"")`,v:previousDate},xTD());
+    sh.put(b,revisionCol,{f:`IF(${prevCell}="","",IF(OR(ABS(${raw('_c')}${b}-INDEX(${MR(raw('_c'))},${prevMatch}))>=1,ABS(${raw('_f')}${b}-INDEX(${MR(raw('_f'))},${prevMatch}))>=1),$B${b},""))`,v:m&&revs.some(v=>v.ym===m.ym)?xDate(m.ym+'-01'):''},xTD());
+    sh.put(b,fyCol,{f:`IF(ISNUMBER($B${b}),YEAR($B${b})-IF(MONTH($B${b})<4,1,0),"")`,v:year},xTD());
+    sh.put(b,fyUniqueCol,{f:`IF(${fyL}${b}="","",IF(COUNTIF($${fyL}$${mFirst}:${fyL}${b},${fyL}${b})=1,${fyL}${b},""))`,v:m&&(!previous||fyLabel(previous.ym)!==fyLabel(m.ym))?year:''},xTD());
+
   }
   for(const k of colKeys.filter(k=>!k.startsWith('_')))sh.allowEdit(mFirst,salEnd,C[k],C[k]);
   sh.allowEdit(mFirst,salEnd,descFirst,extraFirst-1);sh.allowEdit(mFirst,salEnd,removed,bonusIndex-1);sh.allowEdit(mFirst,salEnd,orderCol,orderCol);
@@ -4045,11 +4264,11 @@ function xSet(sb){
   xHead(sh, 'Settings', `Profile · budget & categories · exported ${niceDate(today())}`, 10);
   xH3(sh, 4, 2, 10, 'How to use this workbook');
   [ 'Edit input cells, save, then Settings → Import from Excel. Review validation and balance preview. Export JSON for a complete backup.',
-    'Transactions: choose Type first; Category follows the Income, Expense, Investment or Expense+Income scope in Settings. Cashflow Category fills automatically; Use the Person dropdown or type a new name. Given Ram / Received Ram fills direction and Person. New rows default Payment to UPI and Delete to No. Select Yes in Delete to cross out and exclude a row; select No or clear the cell to restore it.',
-    'Salary: all inputs are in Salary. Use the section links for custom components, earlier-year totals and revisions. Unhide technical columns only when needed; keep headers and metadata.',
-    'Formulas are hidden by default; calculated cells recalculate. Input cells and prepared empty rows are editable. Do not delete whole Transactions worksheet rows: use the Delete column to preserve metadata. Review → Unprotect Sheet enables structural edits elsewhere (no password).',
-    'Choose Year on Dashboard for its reports, or Year and Month in Settings for the budget. Lists follow transaction dates; reporting selections and calculated totals are not imported.' ]
-    .forEach((t,i)=>{sh.put(5+i,2,t,{font:{sz:10,color:XC.text},wrap:true,v:'center',indent:1});sh.merge(5+i,2,5+i,10);sh.rowH[5+i]=34;});
+    'Transactions: choose Type first; Category follows the Income, Expense, Investment or Expense+Income scope in Settings. Cashflow adds Given and subtracts Received. Use the Person dropdown or type a new name. Given Ram / Received Ram fills direction and Person. New rows default Payment to UPI and Delete to No. Select Yes in Delete to cross out and exclude a row; select No or clear the cell to restore it.',
+    'Salary: use the section links for monthly pay, custom components, earlier-year totals, stored revisions and live calculated summaries. Keep headers and metadata.',
+    'Live calculation: reports, charts and Person/Payment/Category lists refresh as you edit prepared rows. Type a new name or mode; add categories below. Keep calculation set to Automatic and do not delete whole worksheet rows.',
+    'Choose Dashboard Year or Settings budget Year/Month. Annual chart end year: blank follows latest; select an older year to inspect history. All years are listed in the year-wise summary. Save and import to update the app.' ]
+    .forEach((t,i)=>{sh.put(5+i,2,t,{font:{sz:10,color:XC.text},wrap:true,v:'center',indent:1});sh.merge(5+i,2,5+i,10);sh.rowH[5+i]=i===1?60:40;});
   xH3(sh, 11, 2, 4, 'Profile');
   [['Name', S.settings.name || '', null], ['Currency symbol', S.settings.currency || '₹', null], ['Monthly income target', S.settings.incomeTarget || 0, F]].forEach(([l, v, nf], i) => {
     sh.put(12+i, 2, l, xTD({b:1})); sh.put(12+i, 3, v, {...xInput({sz:10, nf}), h:'left'}); sh.put(12+i, 4, '', xTD()); sh.merge(12+i, 3, 12+i, 4); });
@@ -6034,8 +6253,8 @@ nav .nav-profile .profile-icon svg{width:100%;height:100%;display:block}
 
   /* ---------- Toolbars and fields ---------- */
   .field{transition:border-color .15s ease,box-shadow .15s ease}
-  .field:hover{border-color:#BFD0E4}
-  .field:focus-within{border-color:#3E8FCD;box-shadow:0 0 0 3px rgba(62,143,205,.18)}
+  
+  
 
   /* ---------- Forms (centered dialogs) ---------- */
   .sheet{border-radius:18px!important;box-shadow:0 24px 70px rgba(0,0,72,.28)}
@@ -6506,7 +6725,8 @@ html{zoom:var(--ui-zoom,.95)}
     return d.toLocaleDateString('en-GB', {weekday:'short', day:'numeric', month:'short', year:'numeric'}).replace(',', '');
   }
   function fmt(n){ return typeof money === 'function' ? money(n) : n.toLocaleString(); }
-  function contrib(t){   // same direction rules the app uses for the amount column
+  function contrib(t){   // Cashflow-only groups show lending net. Mixed groups show available cash impact.
+    if(t.type==='Cashflow') return ui.f.type==='Cashflow' ? cfSigned(t) : -cfSigned(t);
     var a = Math.abs(t.amount), base = t.type === 'Income' ? 1 : -1, eff = t.amount < 0 ? -base : base;
     return t.type === 'Investment' ? -a : (eff > 0 ? a : -a);
   }
@@ -6520,13 +6740,14 @@ html{zoom:var(--ui-zoom,.95)}
     Array.prototype.forEach.call(tb.querySelectorAll('tr.click'), function(tr){
       var m = /(?:txForm|ccForm)\((\d+)\)/.exec(tr.getAttribute('onclick') || ''), r = m && byId[m[1]]; if (!r) return;
       if (!cur || cur.date !== r.date){ cur = {date:r.date, first:tr, sum:0, n:0}; groups.push(cur); }
-      cur.n++; cur.sum += kind === 'tx' ? contrib(r) : r.amount;
+      cur.n++; if(kind==='tx'&&r.type==='Cashflow')cur.hasCf=true; cur.sum += kind === 'tx' ? contrib(r) : r.amount;
     });
     groups.forEach(function(g){
       var h = document.createElement('tr'); h.className = 'dayhdr';
       var total = kind === 'tx'
-        ? '<b class="' + (g.sum >= 0 ? 'pos' : 'neg') + '">' + (g.sum >= 0 ? '+' : '−') + fmt(Math.abs(g.sum)) + '</b>'
+        ? '<b class="' + (g.sum >= 0 ? 'pos' : 'neg') + '">' + (g.sum < 0 ? '−' : g.hasCf ? '' : '+') + fmt(Math.abs(g.sum)) + '</b>'
         : '<b>' + fmt(g.sum) + '</b>';
+      if(g.hasCf) total=(ui.f.type==='Cashflow'?'Lending net ':'Cash impact ')+total;
       h.innerHTML = '<td colspan="8"><div class="dh"><span>' + dayLabel(g.date) + '</span><span class="dh-m">' + g.n + (g.n === 1 ? ' entry' : ' entries') + total + '</span></div></td>';
       g.first.parentNode.insertBefore(h, g.first);
     });
@@ -7185,7 +7406,7 @@ body #view:has(.salary-fy-select) .loadbtn{font-size:12px!important}
 <style id="fintech-dashboard-table-drilldown">
 body #view:has(> .fl-overview-grid) table.year td.fl-table-drill-cell{padding:0!important}
 body #view:has(> .fl-overview-grid) table.year td .fl-table-drill{
-  display:block;width:100%;min-width:0;min-height:0;height:auto;padding:4px 12px!important;margin:0;border:0!important;border-radius:0!important;background:transparent!important;color:inherit!important;font:inherit!important;text-align:inherit!important;line-height:inherit!important;white-space:nowrap;box-shadow:none!important;cursor:pointer;box-sizing:border-box
+  display:block;width:100%;min-width:0;min-height:0;height:auto;padding:4px 12px!important;margin:0;border:0!important;border-radius:var(--fl-small-radius)!important;background:transparent!important;color:inherit!important;font:inherit!important;text-align:inherit!important;line-height:inherit!important;white-space:nowrap;box-shadow:none!important;cursor:pointer;box-sizing:border-box
 }
 body #view:has(> .fl-overview-grid) table.year td.fl-table-net .fl-table-drill{font-weight:700!important}
 body #view:has(> .fl-overview-grid) table.year td .fl-table-drill:focus-visible{outline:2px solid var(--fl-accent)!important;outline-offset:-2px}
@@ -7211,6 +7432,12 @@ body #view table tbody tr:not(.picked):not(.cc-msg-added):not(.dayhdr) td{backgr
 }
 </style>
 <style id="fintech-budget-summary-actions">
+body #view button.loadbtn.clear-action{background:transparent!important;color:var(--fl-accent-text)!important;border-color:var(--fl-line)!important}
+body #view button.loadbtn.clear-action:is(:hover,:focus-visible){border-color:var(--fl-accent)!important}
+body #view .budget-summary-row .budget-remaining{background:transparent!important;color:var(--fl-text)!important}
+body #view .budget-remaining .num{color:var(--fl-text)!important}
+body #view .budget-remaining .num.pos{color:var(--green)!important}
+body #view .budget-remaining .num.neg{color:var(--red)!important}
 .budget-panel{container-type:inline-size}
 body .budget-panel .budget-summary-row{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr)) max-content!important;align-items:stretch}
 .budget-summary-row>.kpi{min-width:0}
@@ -7222,6 +7449,97 @@ body .budget-summary-row .budget-add{align-self:center;justify-self:start;white-
 @container(max-width:410px){
   body .budget-panel .budget-summary-row{grid-template-columns:repeat(2,minmax(0,1fr))!important}
 }
+</style>
+<style>
+#txSummary .tx-cash-summary .c-savings:has(.nb-chip){display:grid!important;grid-template-columns:minmax(0,1fr) auto;column-gap:10px}
+#txSummary .tx-cash-summary .c-savings>:is(.lbl,.num,.delta){grid-column:1}
+.ov-standard .nb-chip{align-self:flex-start;display:inline-flex;margin-top:5px;color:var(--red);background:var(--red-tint);padding:4px 9px;font-size:11px}
+.ov-standard .nb-chip:not(.owe){color:var(--green);background:var(--green-tint)}
+.ov-standard .nb-chip i{background:currentColor;box-shadow:none;width:6px;height:6px}
+@media(max-width:480px){
+#cfSummary .kpi.c-rate>.nb-chip,#txSummary .tx-cash-summary .c-savings>.nb-chip{grid-column:1/-1;grid-row:4;justify-self:start;margin-top:5px}
+#cfSummary .kpi.c-rate,#txSummary .tx-cash-summary .c-savings:has(.nb-chip){grid-template-columns:minmax(0,1fr)!important}
+}
+</style>
+<style id="standard-overview">
+body #view>.ov-standard{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+body #view>.ov-standard>.panel{margin:0!important;min-width:0;display:flex;flex-direction:column;padding:clamp(15px,1.6vw,24px)!important;border-radius:18px!important}
+body #view>.ov-standard .fl-panel-head h3{font-size:clamp(15px,1.3vw,19px)!important;line-height:1.3!important}
+.ov-standard .fl-panel-head{align-items:center}
+.ov-standard .fl-month-metrics{align-items:stretch}
+.ov-standard .fl-month-metric{align-content:center;padding:12px;grid-template-rows:auto auto}
+.ov-standard .nb-chip{grid-column:1/-1;grid-row:auto;justify-self:start;max-width:100%;white-space:normal;line-height:1.3;overflow-wrap:anywhere}
+.ov-pairs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.ov-standard .ov-pairs{flex:1}
+.ov-pairs>div{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:5px;padding:13px;min-width:0;border:1px solid var(--fl-line);background:var(--fl-surface);overflow-wrap:anywhere}
+.ov-pairs>div>span,.ov-amount>span,.ov-ratios,.ov-insights,.ov-pairs small{font-size:12px;line-height:1.45;color:var(--fl-muted);font-weight:500}
+.ov-value{font-size:clamp(18px,1.7vw,25px);font-weight:750;letter-spacing:-.04em;line-height:1.15;font-variant-numeric:tabular-nums;color:var(--fl-text);max-width:100%}
+.ov-value.pos{color:var(--green)}.ov-value.neg{color:var(--red)}.ov-value.ov-invest{color:var(--purple)}
+.ov-standard .delta,.ov-pairs small{margin:0;white-space:normal;overflow-wrap:anywhere;font-size:11px}
+.ov-ratios{margin-top:15px;display:grid;gap:7px}
+.ov-ratios>div:not(.ov-track),.ov-insights>div,.ov-insights h4{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.ov-ratios strong,.ov-insights b{color:var(--fl-text);font-weight:650;text-align:right;overflow-wrap:anywhere}
+.ov-track{height:7px;background:var(--fl-soft);border-radius:6px;overflow:hidden}
+.ov-track i{display:block;height:100%;border-radius:inherit;background:linear-gradient(90deg,#0c887c 0%,#3469c9 48%,#d64b66 100%)}
+.ov-insights{margin-top:16px;border-top:1px solid var(--fl-line);padding-top:13px}
+.ov-insights h4{color:var(--fl-text);margin:0 0 5px;font-size:14px;font-weight:700}
+.ov-insights h4 span{font-size:11px;color:var(--fl-muted);font-weight:500}
+.ov-insights>div{padding:6px 0}.ov-insights>div>span{flex-shrink:0}
+@media(max-width:960px){body #view>.ov-standard{grid-template-columns:minmax(0,1fr);gap:12px}.ov-standard .ov-year{grid-row:3}}
+@media(max-width:520px){.ov-insights>div>span{flex-shrink:1}.ov-pairs{gap:7px}.ov-pairs>div,.ov-standard .fl-month-metric{padding:9px}.ov-standard .nb-chip{font-size:10px;padding:4px 6px;gap:4px}.ov-standard .fl-month-net strong{font-size:17px}.ov-standard .fl-panel-head{gap:6px}.ov-pairs>div>span,.ov-ratios{font-size:11px}}
+@media(max-width:350px){.ov-pairs,.ov-standard .fl-month-metrics{grid-template-columns:minmax(0,1fr)}}
+</style>
+<style id="ledger-interactions">
+.ov-amount{display:grid;gap:5px;min-width:0;width:100%}
+.ov-year .fl-month-net>div[data-fl-drill],.ov-year .fl-month-net>div:first-child{display:grid;gap:3px}
+body #view .trend .legend button{display:inline-flex;align-items:center;gap:6px;min-height:34px;background:transparent!important;border:1px solid var(--fl-line);padding:5px 10px;font:inherit}
+.trend .legend button[aria-pressed="false"]{opacity:.67;text-decoration:line-through}
+.trend svg.chart{cursor:default}
+body #view .trend .legend button:disabled{opacity:1}
+body #view .ov-ratios,body #view .ov-standard .delta,body #view .ov-standard .nb-chip{cursor:default}
+@media(hover:hover) and (pointer:fine){
+  body #view:has(>.ov-standard) table.year tbody tr:not(:has(td.fl-table-drill-cell:hover)):hover td{background:transparent!important}
+}
+.trend svg.chart [data-fl-drill]:is(:hover,:focus-visible){stroke:var(--fl-text);stroke-width:1.5px;filter:brightness(1.12)}
+.trend svg.chart .hl,.trend svg.chart polyline{pointer-events:none}
+/* A labelled control and its container must never compete for hover or focus. */
+:root{--fl-action-radius:12px;--fl-small-radius:8px;--fl-ring:#85caa2}
+html[data-fl-palette="dark"]{--fl-ring:#69bd93}
+html body :is(.field,summary,.item[onclick],.cat-toggle),
+html body :is(select,textarea,[role=combobox],input:where(:not([type=checkbox],[type=radio],[type=range],[type=file],[type=hidden]))):not(.field *){
+  border-radius:var(--fl-action-radius)!important
+}
+html body :is([role=option],th.sortable,a[href],span[onclick],.sal-edit-table input,.sal-edit-table select){border-radius:var(--fl-small-radius)!important}
+html body :is(div,span,h3)[role=button]:not([data-fl-drill]){border-radius:var(--fl-action-radius)}
+html body :is(button,select,summary,a[href],.item[onclick],th.sortable,span[onclick],[role=button],[role=combobox],[role=option],[data-fl-drill]):not(:disabled,[aria-disabled=true]){cursor:pointer!important}
+html body :is(button,select,[role=button]):is(:disabled,[aria-disabled=true]){cursor:default!important}
+html body :is(input:not([type]),input[type=text],input[type=search],textarea):not(:disabled,[readonly]){cursor:text}
+/* Includes the nested date input in the Through date filter. Keep its clear button independent. */
+html body .field :is(input,select,textarea):not([type=radio],[type=checkbox],[type=range],[type=file]){
+  border:0!important;border-radius:0!important;outline:none!important;box-shadow:none!important;background:transparent!important
+}
+html body .field:focus-within{
+  border-color:var(--fl-accent-text)!important;box-shadow:none!important;
+  outline:2px solid var(--fl-accent-text)!important;outline-offset:-2px!important
+}
+@media(hover:hover) and (pointer:fine){
+  html body :is(button,summary,a[href],.item[onclick],th.sortable,span[onclick],[role=button],[role=option]):not(:disabled,[aria-disabled=true]):hover,
+  html body :is(select,textarea,input,[role=combobox]):not(.field *):not([type=checkbox],[type=radio],[type=range],[type=file],[type=hidden],:disabled,[readonly],[aria-disabled=true]):hover:not(:focus){
+    outline:2px solid var(--fl-ring)!important;outline-offset:-2px!important
+  }
+  html body .field:has(:is(input,select,textarea):not(:disabled,[readonly],[aria-disabled=true],[type=hidden])):hover:not(:focus-within):not(:has(button:hover)){
+    border-color:var(--fl-ring)!important;box-shadow:none!important
+  }
+  /* Collapsed table borders ignore border-radius on cells. Clip only the two outer ends. */
+  html body #view table tbody tr:hover td:first-child{clip-path:inset(0 round var(--fl-small-radius) 0 0 var(--fl-small-radius))}
+  html body #view table tbody tr:hover td:last-child{clip-path:inset(0 round 0 var(--fl-small-radius) var(--fl-small-radius) 0)}
+  html body #view table tbody tr:hover td:only-child{clip-path:inset(0 round var(--fl-small-radius))}
+}
+html body :is(button,summary,a[href],.item[onclick],th.sortable,span[onclick],[role=button],[role=option]):focus-visible,
+html body :is(select,textarea,input,[role=combobox]):not(.field *):not([type=checkbox],[type=radio],[type=range],[type=file],[type=hidden]):focus{
+  outline:2px solid var(--fl-accent-text)!important;outline-offset:2px!important;box-shadow:none!important
+}
+html body .field:has(button:focus-visible){outline:none!important;border-color:var(--fl-line)!important}
 </style>
 </body>
 </html>

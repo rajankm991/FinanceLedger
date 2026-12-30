@@ -1,5 +1,5 @@
 // Offline cache for the installable WEB app only. Never cache OAuth, Drive or other API responses.
-const CACHE = 'finance-ledger-local-21de4fdc0f07';
+const CACHE = 'finance-ledger-local-337487ee360a';
 const FILES = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png', './icon-maskable-512.png', './icon-192.png?brand=189ac04e18ac', './icon-512.png?brand=189ac04e18ac', './icon-maskable-512.png?brand=189ac04e18ac', './privacy.html'];
 const SCOPE = new URL(self.registration.scope);
 const STATIC = new Set(FILES.map(file => new URL(file, SCOPE).href));

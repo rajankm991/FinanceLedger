@@ -12,8 +12,17 @@ if (!fs.existsSync(main)) { console.error('android/ project not found - run "npx
 
 const dest = path.join(main, 'java', ...appId.split('.'));
 fs.mkdirSync(dest, { recursive: true });
+// Clean up the previous generated project on an in-place Android rebuild.
+const gradleFile=path.join(root,'android','app','build.gradle');
+if(fs.existsSync(gradleFile)){
+  const before=fs.readFileSync(gradleFile,'utf8');
+  const after=before.replace(/^\/\/ BEGIN LEDGER_AI\r?\n[\s\S]*?^\/\/ END LEDGER_AI\r?\n?/gm,'');
+  if(after!==before)fs.writeFileSync(gradleFile,after);
+}
+fs.rmSync(path.join(dest,'LedgerAIPlugin.java'),{force:true});
 const src = path.join(root, 'resources', 'android', 'java');
 for (const f of fs.readdirSync(src)) {
+  if(f==='LedgerAIPlugin.java')continue; // A previous ZIP may have been unpacked in place.
   if (lite && f.startsWith('Notif')) { fs.rmSync(path.join(dest,f),{force:true}); continue; }
   let code = fs.readFileSync(path.join(src, f), 'utf8').replace(/__APP_ID__/g, appId);
   if (lite && f === 'MainActivity.java') code = code.replace(/^.*registerPlugin\(NotifInboxPlugin.class\).*$/m, '');

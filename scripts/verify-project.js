@@ -8,6 +8,16 @@ assert(manifest.start_url==='./index.html'&&manifest.scope==='./','PWA start/sco
 for(const m of html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/g)){if(!m[0].includes('application/json'))new vm.Script(m[1]);}
 for(const f of fs.readdirSync(path.join(root,'scripts')).filter(f=>f.endsWith('.js')))new vm.Script(read('scripts/'+f),{filename:f});
 new vm.Script(read('www/sw.js'),{filename:'sw.js'});
+assert(/\.ov-track i\{[^}]*linear-gradient\(90deg,[^)]*\)/.test(html),'Missing expense ratio gradient');
+assert(!/LanguageModel\.|LedgerAIPlugin|aiPanel|aiSwitch/.test(html+read('resources/android/java/MainActivity.java')),'Unexpected model integration');
+assert(!read('scripts/apply-notif.js').includes('com.google.mlkit:genai-prompt'),'Unexpected native model dependency');
+for(const action of ['exportXlsx','exportJSON'])assert(html.includes('class="loadbtn light clear-action" onclick="'+action+'()"'),'Transparent export action '+action);
+assert(html.includes('button.loadbtn.clear-action{background:transparent!important')&&html.includes('.budget-summary-row .budget-remaining{background:transparent!important'),'Transparent settings styles');
+const interactions=html.split('<style id="ledger-interactions">')[1].split('</style>')[0];
+const standalone=':is(select,textarea,input,[role=combobox]):not(.field *)';
+assert(interactions.split(standalone).length===3,'Standalone hover and focus must exclude wrapped controls');
+assert(interactions.includes('.field:focus-within{')&&interactions.includes(':hover:not(:focus-within)')&&interactions.includes('border-radius:0!important;outline:none!important;box-shadow:none!important'),'Single outer field indicator');
+console.log('PASS labelled fields exclude standalone hover and focus rings');
 const build=html.match(/<meta name="build" content="([^"]+)">/)?.[1];
 assert(build&&read('www/sw.js').includes("const CACHE = 'finance-ledger-"+build+"'"),'Build/cache stamp mismatch: run node scripts/stamp-build.js www');
 for(const icon of manifest.icons){

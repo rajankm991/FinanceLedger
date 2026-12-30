@@ -128,7 +128,7 @@ Desktop styling is intended for min-width 760 px with a fine hover pointer; touc
 | Table drilldown | `dashboardCell`, `dashboardSummaryRow`, `dashboardCashflowRow`, `dashboardPeriodEnd` | Actual buttons in table cells; dates, values, direction and cumulative ranges filter correctly. Keyboard activation should work. |
 | Transparent data rows and hover | `fintech-transparent-tables`, `fintech-dashboard-table-drilldown` | Normal data cells transparent, green desktop hover, selected-period emphasis. Keep sticky mobile column surface and semantic selected/readonly backgrounds. |
 
-**Drilldown contract:** Period Income/Expense/Investment/Cashflow tiles filter that type and period. Balance/ratio tiles open relevant entries of all types. Overall Balance/Running net totals use cumulative through-date, not just that month/year. Given/Received filter direction separately. All-years overall uses all recorded entries (the UI start date comes from the earliest recorded transaction, not a hardcoded label).
+**Drilldown contract:** Period Income/Expense/Investment/Cashflow tiles filter that type and period. Balance tiles open entries of all types. Savings rates are read-only. Both expense-to-income bars and their labels are read-only. Overall Balance/Running net totals use cumulative through-date, not just that month/year. Given/Received filter direction separately. All-years overall uses all recorded entries (the UI start date comes from the earliest recorded transaction, not a hardcoded label).
 
 ### Transactions and Cashflow
 
@@ -870,3 +870,63 @@ Verification: source preflight and all 70 offline checks passed (32 Excel, 24 Dr
 - Updated current guide text, README, Excel and form-privacy regression tests and synchronized the HTML/service-worker build stamp. Re-export an Excel workbook after updating.
 
 Verification: source preflight and all 85 offline regression checks passed (43 Excel, 24 Drive, 18 form/privacy). The tests include a full prepared 20,000-row transaction grid, with 19,989 default-only sample rows correctly ignored, partial and error inputs still rejected, existing blank/Net Banking preserved, new UPI and user-edited modes round-tripping, and both legacy deletion formats. Generated an actual sample XLSX in memory and verified No in U7/U12/U20000, UPI in F12/F20000, Net Banking in the existing F7 row, the hidden defaults marker and No/Yes list validation, and the dark-red and strikethrough rules. Interactive Microsoft Excel, live Drive and device installation were not tested.
+
+## 38. Live Excel reports, list sources and graphs — 30 December 2026
+
+This release supersedes references above to snapshot person/payment lists and re-exporting to refresh summaries. Export a fresh workbook once after installing this release. Regular edits to prepared input rows then recalculate in the workbook; no macros, external links or repeat exports are required.
+
+- `xTx`: hidden classic-formula first-occurrence and rank helpers produce compact, alphabetically ordered, type-specific category lists (from editable Settings rows), the active Cashflow Person list (names removed when no active row remains), and the Payment list (exported/custom/default choices plus newly typed modes in active rows). `xCf` uses the same Person source and keeps its direct signed-amount totals. Selection warnings still permit new Person names and normal entry of new Payment modes.
+- `xDash`: the name heading, all-time and selected-year figures, month-by-month totals, category ranking/share and full year-wise table calculate from live input. The category table also retains active historical expense names that are no longer eligible in Settings. Category and year reports are placed side by side so their reserved rows do not create a blank gap between reports. Both year selectors have at least 128 distinct-year slots. The three native charts read direct formula-cell ranges: the monthly graph covers the selected year, the horizontal category graph reads the top 12 ranked rows, and the annual combination graph uses a rolling window of at least 12 recorded years (or existing year count plus four). L3 defaults blank (latest year) and permits choosing an older end year. The annual source uses hidden NA() markers only for unused graph points, to avoid plotting fictitious zeroes. These intentional hidden markers are not report errors. Direct range references were chosen after independent recalc testing showed that named chart ranges did not update reliably in LibreOffice.
+- `xSal`: revision calculations use the prior chronological salary month rather than a static export snapshot; newly entered months and financial years are recognized. The calculated revision and FY reports have slots for all existing and 48 additional monthly records. Links jump directly to each section; unused dated input rows and unused report rows remain blank.
+- Bounds: Transactions remain prepared through row 20,000, the 500 spare Settings category rows remain, and the new helper lists reserve at least 512 persons, 256 payment modes and 256 historical expense names, increasing for larger ledgers. Capacity warnings protect person/payment/category views. Use prepared rows instead of inserting or deleting entire worksheet rows. Confirm Formulas → Calculation Options → Automatic when needed. Currency display formats remain fixed at export. Excel cannot restore an autofill formula overwritten by the user. Saving Excel does not update the app or Drive until the file is imported using the existing protected import flow.
+- All five app sheets, past-format import compatibility, password-free protection, Delete No/Yes with strikethrough, required dark-red highlights, and default UPI remain. Reports disregard deleted rows. The service-worker stamp and current help text are updated; no native Android, signing, dependency or workflow changes.
+
+Verification: 92 offline regression checks passed (50 Excel, 24 Drive, 18 form/privacy), plus source preflight. Independently edited a sample XLSX and removed its old formula caches before LibreOffice recalculation. It recognized Travel as the newly highest-ranked expense (10,000), Wallet as a new payment choice, Aaron and Zara as live alphabetic people while Rahul was removed, 2026/2027/2028 as recorded years, a 2027 balance of −10,500 and an updated salary financial-year summary for 2025–26 and 2026–27. All three chart series caches were inspected and reflected the new values without re-exporting from the app (monthly Jan expense 10,000, category Travel 10,000, annual balance 41,500 / −10,500 / 20,000). No formula errors were found except deliberate hidden NA() chart-gap markers. Microsoft Excel's interactive dropdown/rendering, live Drive and installed Android were not tested. The synthetic QA workbook is not part of deployment.
+
+## 39. Category signs on the dashboard
+
+Top Categories ranks selected-year net spending and shows its negative effect on the balance. The Categories panel already receives signed all-time balances from agg. Both web labels and tooltips now use the same convention. A partial refund reduces net spending. The selected-year list still includes only categories with positive net spending. The Excel category report and horizontal chart use signed impact in column C, while ranking and percentages use the original expense amounts. This supersedes the positive chart example in section 38. Ledger entries, budgets, total spending, Cashflow accounting and import logic are unchanged.
+
+96 checks passed. Generated XLSX inspection confirmed a sample expense of 3,500 yielded a −3,500 chart point, 100% category share and 3,500 total spending.
+
+## 40. Spending-positive category charts
+
+This supersedes section 39. Top Categories uses the original yearly spending amount. Categories negates the all-time balance once for display as net outflow. Red remains outgoing and green remains incoming. Both tooltips follow the display values. Excel category amounts, chart caches and percentage formulas use the original spending sign. No changes to accounting, import, filters or trend charts.
+
+## 41. Cashflow lending signs
+
+This supersedes earlier descriptions of transaction-level Cashflow signs and colors. Given is positive and Received negative in the web transaction list, Excel transaction exports and lending reports. The direction controls the sign even if an entered amount or legacy workbook uses the opposite sign. Existing data is not bulk rewritten. A historical amount inconsistent with its direction is interpreted by direction. Non-Cashflow transactions retain their own rules.
+
+Person balance = Given minus Received. Positive means they owe you, negative means you owe them, zero means settled. An aggregate or filtered period is a net for that selection and does not settle individual debts. The Cashflow category uses green for positive and red for negative. Total Given and Received remain unsigned. Overall cash balance subtracts lending net. Date groups use lending net in Cashflow-only views and cash impact in mixed views. Excel category expense signs and live recalculation are unchanged.
+
+The service worker and web build stamp are synchronized. A new export gets the new transaction signs. Older workbooks still import by direction. Offline regression checks cover web labels, signs, balances, chart tooltips, formatting, and legacy import.
+
+## 42. Cashflow display formatting
+
+Positive Cashflow amounts display without a plus sign. Negative amounts retain the minus sign. Web rows, person balances, grouped totals containing Cashflow, chart tooltips and Excel Cashflow formats follow this convention. The lending calculation, saved values and import behavior are unchanged.
+
+## 43. Negative Cashflow status
+
+The Cashflow summary, filtered transaction balance and all-time lending card use cfBalanceBadge. Negative values display “Needs to pay”. Positive and zero states follow section 44. No changes to lending calculations or exports.
+
+## 44. Positive Cashflow status
+
+The Cashflow summary, filtered Cashflow transaction balance and all-time lending card now display “Needs to receive” for positive values and “Needs to pay” for negative values. At zero, only the main summary shows “Net zero”. Amount formatting and calculations are unchanged.
+
+## 45. Responsive dashboard overview
+
+The shared overview appears above both details tabs. All-time metrics moved from the repeated lower summary to the balance and details panels. The monthly and annual panels use their own transaction counts, balances, and drill filters. The overview stacks at 960px and switches the inner grids to a single column at 350px. All-time and annual ratios show a dash without positive income. Both expense bars share one gradient. Fill is limited to 0–100% while the label shows the actual ratio. Only the all-time Cashflow tile shows payment status on the dashboard. Monthly and annual tiles keep signed amounts and transaction links.
+
+The offline suite checks generated dashboard content with 390px and 1440px width inputs, plus empty and zero-income states. Visual rendering was not verified.
+
+Spending insights below All-time details uses the selected year. Select the top net expense category or highest-spending month to see its transactions. If the year has entries but no positive net expenses, the panel says so. All calculations run locally without AI.
+
+In Settings, Excel and JSON export buttons, the budget Add button and the Remaining card use transparent backgrounds. The controls retain their borders and keyboard focus indicators.
+
+## 46. Dashboard actions and desktop navigation
+
+The dashboard indexes entries for each period, type and Cashflow direction while rendering. It keeps links for offsetting transactions and omits links without records. Comparison labels, recorded-year counts, ratios, targets and payment badges sit outside transaction links. Both trend charts use the dashboard filters. Legend buttons toggle visibility and tooltip rows for their own chart and keep one series visible.
+
+Desktop navigation uses the sidebar breakpoint and a fine pointer. The Back button uses browser history with numeric view IDs. Filters, chart visibility and scroll positions stay in memory for up to 60 views. Reset and logout clear the view map. Dialogs have separate history entries. Mobile and native navigation keep their existing Back behavior.
+
+Enabled buttons, dropdowns and clickable text share a pointer and rounded green hover outline. Text fields retain the text cursor. Labelled fields use a single outer border on hover and one focus outline. Standalone control selectors exclude descendants of .field, including nested date filters. Keep keyboard focus visible on separate clear buttons. Compact table actions and dropdown options use an 8px radius, and regular fields use 12px. Keyboard focus has a separate high-contrast outline. Native menu option rendering depends on the operating system.
