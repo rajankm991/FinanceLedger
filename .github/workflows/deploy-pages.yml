@@ -41,6 +41,9 @@ jobs:
       - name: Verify repository contains no embedded signing or Android OAuth credential
         run: node scripts/verify-project.js --public-source
 
+      - name: Run Excel, Drive and form privacy regression tests
+        run: npm run verify:regression
+
       - name: Configure public web OAuth client ID (optional)
         env:
           GOOGLE_WEB_CLIENT_ID: ${{ vars.GOOGLE_WEB_CLIENT_ID }}
