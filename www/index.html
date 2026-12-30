@@ -52,7 +52,7 @@
 })();
 </script>
 <meta name="theme-color" content="#f3f6fb">
-<meta name="build" content="local-e4f81cfa8922">
+<meta name="build" content="local-21de4fdc0f07">
 <title>Finance Ledger</title>
 <link rel="manifest" href="./manifest.json">
 <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png?brand=189ac04e18ac">
@@ -521,7 +521,8 @@ const SEED = {categorySchema:3,settings:{name:'', currency:'₹', incomeTarget:0
 const KEY = 'rfm_v1';
 const MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
 const MS = MONTHS.map(m => m.slice(0,3));
-const PAY = ['', 'UPI', 'Net Banking', 'Credit Card', 'Cash', 'Debit Card', 'Cheque', 'Other'];
+const DEFAULT_PAYMENT = 'UPI';
+const PAY = ['', DEFAULT_PAYMENT, 'Net Banking', 'Credit Card', 'Cash', 'Debit Card', 'Cheque', 'Other'];
 const CC_TYPES = ['Credit Card', 'Debit Card', 'Cash'], CC_MODES = ['UPI', 'Online', 'POS / Swipe', 'EMI', 'Cash', 'Other'], CC_CB = [0, 1, 5];   // starting choices of the Cards tab; you can add your own
 const COL = { income:'#1F7A5C', expense:'#D9737E', invest:'#E8B93A', savings:'#6B4E9E', cash:'#2E7D9A' };
 const storageOK = (() => { try { localStorage.setItem('__t','1'); localStorage.removeItem('__t'); return true; } catch(e){ return false; } })();
@@ -2819,7 +2820,7 @@ function vGuide(){
   <li>Choose your tabs starts with all optional tabs checked. Save &amp; continue to enable them; Skip leaves them off. Settings keeps your data; use the account card for Google Drive sync and sign-in, and the User profile card for name, currency and monthly income target. Manage tabs, categories, display size and appearance below.</li>
   <li>Install the HTTPS site from Chrome via Install app or Add to Home screen. Web and APK storage are separate; transfer with JSON or Drive.</li></ul>
   <h4>2 · Transactions and Cashflow</h4>
-  <ul><li>Use <b>+ Add transaction</b> or the floating +. Manage categories directly from the Category dropdown. Choose a Type, then enter date, amount, description and eligible category. Required fields are marked *. Payment and Notes are optional. Amount supports calculator expressions and decimals. Tap a zero to replace it directly.</li>
+  <ul><li>Use <b>+ Add transaction</b> or the floating +. Manage categories directly from the Category dropdown. Choose a Type, then enter date, amount, description and eligible category. Required fields are marked *. Payment defaults to UPI for new transactions; it can be changed or cleared. Notes are optional. Amount supports calculator expressions and decimals. Tap a zero to replace it directly.</li>
   <li>Cashflow automatically selects Category. Enter Given Ram, Received Ram, Given to Ram or Received from Ram to fill direction and Person; a name alone fills Person only. Alternatively select both manually. The saved Description follows these fields. Use + Add transaction on Cashflow to open the same form; Person → Add new opens the list. Add a name, then Done returns to your draft with that person selected. Select a person to view their entries. Net zero may include offsetting balances. Balance = Income − Expense − Investment − (Given − Received).</li>
   <li>Filter by date, type, category or person; search, sort, group by date (remembered, initially off), select to copy or tap to edit/delete. Desktop dropdowns support keyboard search.</li>
   <li>Reset filters: once for current month; twice quickly for all dates.</li></ul>
@@ -2844,7 +2845,7 @@ function vGuide(){
   <ul><li>Export &amp; Import: Excel for editable reports; JSON for complete ledger (including Inbox), not device PIN/theme/sign-in.</li>
   <li>Keep headers; add rows below entries, use real dates and edit numeric Amount. Choose a year directly on Excel Dashboard, or a year and month in Settings for the budget. Only years with transaction entries are offered (current year if empty). Settings category Type: Income, Expense, Investment or Expense+Income. Stale expressions clear. Cashflow Given is negative, Received positive; specify direction and Person only for Cashflow. Clear both when changing Type. Older signs remain importable.</li>
   <li>Salary: edit treatments, Company PF and Other Deduction independently. Salary contains monthly pay, custom components (Annualized and parent Month/Revision), earlier-year totals and stored revisions in one sheet. Use the section links; unhide columns for advanced metadata. Keep row metadata. Formulas are hidden; input cells are editable. Review → Unprotect Sheet (no password) for structural edits. Calculated totals are ignored on import.</li>
-  <li>Excel: choose Type first; Category choices follow Income, Expense, Investment or Expense+Income scope in Settings. Cashflow fills Category automatically on new rows. Description such as Given Ram, Received Ram, Given to Ram or Received from Ram fills direction and person. Otherwise select a Person from the dropdown or type a new name. To delete a wrong transaction, select Delete in Row action; Keep or blank restores it before import. Never delete entire worksheet rows. If switching a previously categorized row, reselect Cashflow. Red cells flag missing or invalid required fields. Payment and Notes are optional. Import validates data again, including pasted rows. JSON warns about damaged rows. A 1904-date workbook with extra sheets needs a 1900-date-system copy with dates preserved. Review validation, duplicates and balance preview before confirming. A verified local recovery backup is required; restore/download it in Export &amp; Import. Failed/cancelled imports keep the previous checkpoint.</li></ul>
+  <li>Excel: choose Type first; Category choices follow Income, Expense, Investment or Expense+Income scope in Settings. Cashflow fills Category automatically on new rows. Description such as Given Ram, Received Ram, Given to Ram or Received from Ram fills direction and person. Otherwise select a Person from the dropdown or type a new name. To delete a wrong transaction, select Yes in the Delete column. The row is crossed out and excluded from reports and import. Select No or clear the Delete cell to restore it before importing. Never delete entire worksheet rows. If switching a previously categorized row, reselect Cashflow. Dark-red cells flag missing, invalid or conflicting required fields in started rows. Payment defaults to UPI for new transactions; it can be changed or cleared. Notes are optional. Import validates data again, including pasted rows. JSON warns about damaged rows. A 1904-date workbook with extra sheets needs a 1900-date-system copy with dates preserved. Review validation, duplicates and balance preview before confirming. A verified local recovery backup is required; restore/download it in Export &amp; Import. Failed/cancelled imports keep the previous checkpoint.</li></ul>
   <h4>8 · Security</h4>
   <ul><li>App lock: PIN, optional Fingerprint or supported Chrome verification (HTTPS); PIN fallback. Modification authorization lasts five minutes.</li>
   <li>Export external JSON before logout, clearing, reinstalling or switching devices. Logout/clear removes local recovery, drafts and filters. Browser-managed autofill is separate; form history is disabled in the app, but already saved suggestions may require clearing your browser's autofill data. Clear everything is irreversible and may replace the Drive copy.</li></ul>
@@ -3044,7 +3045,7 @@ function customListDone(){const c=ui.customReturn;ui.customReturn=null;if(!c?.fo
 function txForm(id, pre){
   const draftKey=sheetDraftKey('tx',id||0);if(resumeSheetDraft(draftKey))return;
   ui.txEditId=id||0;
-  const t = id ? S.transactions.find(x=>x.id===id) : {type:'Expense',date:today(),description:'',category:'',amount:'',payment:'',notes:''};
+  const t = id ? S.transactions.find(x=>x.id===id) : {type:'Expense',date:today(),description:'',category:'',amount:'',payment:DEFAULT_PAYMENT,notes:''};
   const isCf = !!t.cf, amt = isCf ? cfAmt(t) : t.amount;
   sheet(id?'Edit transaction':'Add transaction', `
     <label>Type <span style="color:var(--red)">*</span></label><select id="f_type" required onchange="refreshCats();cfToggle()">${opts(['Income','Expense','Investment','Cashflow'],isCf?'Cashflow':(!id && pre ? pre : t.type))}</select>
@@ -3432,7 +3433,7 @@ function StyleBook(){
 
 let DXF = [];   // differential formats used by conditional formatting (colours that follow the cell value, so rows you add later look the same)
 const xDxf = o => { const k = JSON.stringify(o); let i = DXF.findIndex(d => d.k === k); if (i < 0){ DXF.push({k, o}); i = DXF.length - 1; } return i; };
-const dxfXml = o => `<dxf>${(o.color || o.b) ? `<font>${o.b ? '<b/>' : ''}${o.color ? `<color rgb="FF${o.color}"/>` : ''}</font>` : ''}${o.nf ? `<numFmt numFmtId="${o.id}" formatCode="${xEsc(o.nf)}"/>` : ''}${o.fill ? `<fill><patternFill patternType="solid"><fgColor rgb="FF${o.fill}"/><bgColor rgb="FF${o.fill}"/></patternFill></fill>` : ''}</dxf>`;
+const dxfXml = o => `<dxf>${(o.color || o.b || o.strike) ? `<font>${o.b ? '<b/>' : ''}${o.strike ? '<strike/>' : ''}${o.color ? `<color rgb="FF${o.color}"/>` : ''}</font>` : ''}${o.nf ? `<numFmt numFmtId="${o.id}" formatCode="${xEsc(o.nf)}"/>` : ''}${o.fill ? `<fill><patternFill patternType="solid"><fgColor rgb="FF${o.fill}"/><bgColor rgb="FF${o.fill}"/></patternFill></fill>` : ''}</dxf>`;
 class XSheet {
   constructor(name, sb, tab){ this.name = name; this.sb = sb; this.tab = tab; this.cells = new Map(); this.merges = []; this.cols = {}; this.rowH = {}; this.freeze = 0; this.filter = null; this.charts = []; this.bars = []; this.valid = []; this.cfs = []; this.scrollTo = 0; this.active = ''; this.hidden = new Set(); this.protect = false; this.editRanges=[]; this.links=[]; }
   put(r,c,v,style){this.cells.set(r*1000+c,{r,c,v,style:style||{}});}
@@ -3620,8 +3621,8 @@ const posNeg = n => n >= 0 ? XC.green : XC.red;
 
 /* ============ Excel backup: every data table is editable + restorable, everything else is live formulas ============ */
 const XR = 20000;   // formulas look at rows 7..XR of Transactions / Cashflow, so rows you add in Excel are counted
-const TR = c => { const col=c==='B'?'V':c; return `Transactions!$${col}$7:$${col}$${XR}`; }; // V is the active date (blank for Delete)
-const xKept = () => `${TR('U')},"<>Delete"`;
+const TR = c => { const col=c==='B'?'V':c; return `Transactions!$${col}$7:$${col}$${XR}`; }; // V is the active date (blank when Delete is Yes)
+const xKept = () => `${TR('U')},"<>Yes"`;
 const yRange = y => `${TR('B')},">="&DATE(${y},1,1),${TR('B')},"<"&DATE(${y}+1,1,1)`;
 // Year choices follow real transaction dates (including dates added in Excel) rather than a fixed calendar range.
 const xYearList=()=>years().slice().sort((a,b)=>a-b);
@@ -3638,12 +3639,12 @@ function xYearValidation(sh, col, ref){
 }
 
 const xExact=(range,cell)=>`--EXACT(${range},${cell})`;
-const xExpenseByCategory=(cat,lo,hi)=>`SUMPRODUCT(${xExact(TR('D'),cat)},--(${TR('E')}="Expense"),--(${TR('U')}<>"Delete"),--(${TR('B')}>=${lo}),--(${TR('B')}<${hi}),${TR('H')})`;
+const xExpenseByCategory=(cat,lo,hi)=>`SUMPRODUCT(${xExact(TR('D'),cat)},--(${TR('E')}="Expense"),--(${TR('U')}<>"Yes"),--(${TR('B')}>=${lo}),--(${TR('B')}<${hi}),${TR('H')})`;
 // Use plain, equal-sized SUMPRODUCT arguments. A nested ABS/IFERROR over the
 // whole Amount column can be evaluated as a scalar in Excel, causing #VALUE!.
 // Split positive and negative sums so either entered sign is accepted; direction is authoritative.
 const xPersonSum=(direction,person)=>{
-  const amount=TR('H'), match=`${xExact(TR('J'),person)},--(${TR('E')}="Cashflow"),--(${TR('U')}<>"Delete"),--(${TR('I')}="${direction}")`;
+  const amount=TR('H'), match=`${xExact(TR('J'),person)},--(${TR('E')}="Cashflow"),--(${TR('U')}<>"Yes"),--(${TR('I')}="${direction}")`;
   return `(SUMPRODUCT(${match},--(${amount}>=0),${amount})-SUMPRODUCT(${match},--(${amount}<0),${amount}))`;
 };
 const xMonthNo = cell => `MATCH(${cell},{${MONTHS.map(m => '"' + m + '"').join(',')}},0)`;   // month name in a cell -> 1..12
@@ -3662,7 +3663,7 @@ const xCashflowFormat = direction => {
 };
 const SET_CAT_FIRST = 18;   // first category row on the Settings sheet
 const xCatList = () => S.categories.slice().sort((a,b) => a.name<b.name?-1:a.name>b.name?1:0);
-const X_TX_DELETE_V1='Transaction row action v1', X_CF_DESC_V2='Cashflow description inference v2';
+const X_TX_DELETE_V1='Transaction row action v1', X_TX_DEFAULTS_V1='Transaction defaults v1', X_CF_DESC_V2='Cashflow description inference v2';
 const X_CAT_SPARE = 500, X_CATEGORY_V1 = 'Category eligibility v1', X_CATEGORY_V2 = 'Category eligibility v2', X_CATEGORY_V3 = 'Category eligibility v3', X_TX_REQUIRED_V1 = 'Transaction required fields v1', X_CF_DESC_V1='Cashflow description inference v1';
 const xDescriptionKey = t => JSON.stringify([t.date,t.type,String(t.category??'').trim(),Number(t.amount),String(t.payment??'').trim(),String(t.notes??'').trim()]);
 const xCatLast = () => SET_CAT_FIRST + xCatList().length + X_CAT_SPARE - 1;
@@ -3810,7 +3811,7 @@ function xCfDescPerson(r){
 function xTx(sb, template=false){
   const sh = new XSheet('Transactions', sb, XC.brass), list = S.transactions.slice().sort((a,b) => a.date.localeCompare(b.date) || a.id - b.id), A = agg(list), F = inr(), cs = S.settings.currency || '₹';
   sh.width(1,1,2.5); sh.width(2,2,14); sh.width(3,3,36); sh.width(4,4,16); sh.width(5,5,13); sh.width(6,6,14); sh.width(7,7,28); sh.width(8,8,21); sh.width(9,9,15);
-  xHead(sh, 'All Transactions', `${list.length} entries · Choose Type first. Red cells need attention. Cashflow: select Person or use Given/Received shortcuts.`, 10);
+  xHead(sh, 'All Transactions', `${list.length} entries · Choose Type first. Dark-red cells need attention. Cashflow: select Person or use Given/Received shortcuts.`, 10);
   xCard(sh, 3, 2,3, XC.blue,   'Income',     {f:sumAll('Income'), v:A.income}, F, XC.text);
   xCard(sh, 3, 4,5, XC.red,    'Expense',    {f:sumAll('Expense'), v:A.expense}, F, XC.text);
   xCard(sh, 3, 6,7, XC.purple, 'Investment', {f:sumAll('Investment'), v:A.inv}, F, XC.text);
@@ -3819,7 +3820,7 @@ function xTx(sb, template=false){
   sh.width(10,10,20); sh.width(11,11,28); sh.width(21,21,16);
   xCard(sh, 3, 10,10, XC.teal, 'Transactions', {f:`COUNT(${TR('B')})`, v:list.length}, '0', XC.text);
   sh.rowH[5] = 6;
-  ['Date','Description','Category','Type','Payment','Notes','Amount','Cashflow','Person','Calculation expression'].forEach((h, i) => sh.put(6, 2+i, h, xTH(i === 6 ? 'right' : i === 3 || i === 7 ? 'center' : 'left'))); sh.put(6,21,'Row action',xTH('center')); sh.rowH[6] = 22;
+  ['Date','Description','Category','Type','Payment','Notes','Amount','Cashflow','Person','Calculation expression'].forEach((h, i) => sh.put(6, 2+i, h, xTH(i === 6 ? 'right' : i === 3 || i === 7 ? 'center' : 'left'))); sh.put(6,21,'Delete',xTH('center')); sh.rowH[6] = 22;
   list.forEach((t, i) => { const r = 7 + i;
     sh.put(r,2,xDate(t.date),xTD({mono:1,nf:'dd-mmm-yyyy',b:1,h:'left'})); sh.put(r,3,t.description,xTD()); sh.put(r,4,t.type==='Cashflow'?{f:`IF($E${r}="Cashflow","Cashflow","")`,v:CF_NAME}:t.category,xTD()); sh.put(r,5,t.type,pill(t.type));
     sh.put(r,6,t.payment,xTD({color:XC.cool})); sh.put(r,7,t.notes,xTD({color:XC.cool})); sh.put(r,8,t.type==='Cashflow'?xCashflowAmount(t):t.amount,xAmtStyle(t));
@@ -3828,23 +3829,23 @@ function xTx(sb, template=false){
   sh.put(6, 12, 'Person_Order', xTH('left')); sh.hidden.add(12); sh.width(12, 12, 12);
   { const seenP = new Set(); let nP = 0;
     for (let r = 7; r <= XR; r++){ const t = list[r - 7]; let v = ''; if (t && t.cf && t.name){ const k = String(t.name); if (!seenP.has(k)){ seenP.add(k); v = ++nP; } }
-      sh.put(r, 12, {f:`IF(OR($U${r}="Delete",$E${r}<>"Cashflow",$J${r}=""),"",IF(SUMPRODUCT(--($U$7:$U${r}<>"Delete"),--($E$7:$E${r}="Cashflow"),${xExact(`$J$7:$J${r}`,`$J${r}`)})=1,MAX($L$6:$L${r-1})+1,""))`, v}, xTD({mono:1,h:'right'})); } }
+      sh.put(r, 12, {f:`IF(OR($U${r}="Yes",$E${r}<>"Cashflow",$J${r}=""),"",IF(SUMPRODUCT(--($U$7:$U${r}<>"Yes"),--($E$7:$E${r}="Cashflow"),${xExact(`$J$7:$J${r}`,`$J${r}`)})=1,MAX($L$6:$L${r-1})+1,""))`, v}, xTD({mono:1,h:'right'})); } }
   // Visible, reversible deletion instructions; never remove whole rows containing hidden metadata.
-  sh.put(5,2,template?'Sample rows: select Delete in Row action or replace their inputs before importing.':'Wrong entry? Set Row action to Delete. Choose Keep or clear the action to restore before importing.',{font:{sz:9,b:1,color:XC.brassDark},fill:XC.brassTint,wrap:true,v:'center',indent:1});
+  sh.put(5,2,template?'Sample rows: select Yes in Delete or replace their inputs before importing.':'Wrong entry? Select Yes in Delete. Select No or clear the cell to restore.',{font:{sz:9,b:1,color:XC.brassDark},fill:XC.brassTint,wrap:true,v:'center',indent:1});
   sh.merge(5,2,5,10); sh.rowH[5]=20;
   const varOcgDataRows = list.length;
   for (let r = 7 + varOcgDataRows; r <= XR; r++){   // __define-ocg__: leave the 5 template sample rows intact; format only the rows after them
     sh.put(r,2,'',xTD({mono:1,nf:'dd-mmm-yyyy',b:1,h:'left'})); sh.put(r,3,'',xTD()); sh.put(r,4,{f:`IF($E${r}="Cashflow","Cashflow","")`,v:''},xTD()); sh.put(r,5,'',xTD({b:1,h:'center',sz:9}));
-    sh.put(r,6,'',xTD({color:XC.cool})); sh.put(r,7,'',xTD({color:XC.cool})); sh.put(r,8,'',xTD({mono:1,b:1,h:'right',nf:inr(cs)})); sh.put(r,9,{f:xCfDescDirection(r),v:''},xTD({b:1,h:'center',sz:9})); sh.put(r,10,{f:xCfDescPerson(r),v:''},xTD({b:1})); sh.put(r,11,'',xTD()); }
+    sh.put(r,6,DEFAULT_PAYMENT,xTD({color:XC.cool})); sh.put(r,7,'',xTD({color:XC.cool})); sh.put(r,8,'',xTD({mono:1,b:1,h:'right',nf:inr(cs)})); sh.put(r,9,{f:xCfDescDirection(r),v:''},xTD({b:1,h:'center',sz:9})); sh.put(r,10,{f:xCfDescPerson(r),v:''},xTD({b:1})); sh.put(r,11,'',xTD()); }
   const end = XR, nw = 7 + varOcgDataRows;
   sh.allowEdit(7,XR,2,11); sh.allowEdit(7,XR,21,21);
-  // Soft delete keeps hidden metadata and formulas intact; changing back to Keep (or blank) restores a row.
-  sh.hidden.add(22); sh.put(1,22,X_TX_DELETE_V1,xTD()); sh.put(6,22,'Active date',xTH());
+  // Soft delete keeps hidden metadata and formulas intact; No or clearing the Delete cell restores the row.
+  sh.hidden.add(22); sh.put(1,22,X_TX_DELETE_V1,xTD()); sh.put(2,22,X_TX_DEFAULTS_V1,xTD()); sh.put(6,22,'Active date',xTH());
   for(let r=7;r<=XR;r++){
-    sh.put(r,21,'',xTD({h:'center'}));
-    sh.put(r,22,{f:`IF(OR($U${r}="Delete",$B${r}=""),"",$B${r})`,v:list[r-7]?xDate(list[r-7].date):''},xTD({nf:'dd-mmm-yyyy'}));
+    sh.put(r,21,'No',xTD({h:'center'}));
+    sh.put(r,22,{f:`IF(OR($U${r}="Yes",$B${r}=""),"",$B${r})`,v:list[r-7]?xDate(list[r-7].date):''},xTD({nf:'dd-mmm-yyyy'}));
   }
-  sh.valid.push({ref:`U7:U${XR}`,list:'Keep,Delete',error:'Choose Keep or Delete; blank also keeps the row.'});
+  sh.valid.push({ref:`U7:U${XR}`,list:'No,Yes',error:'Choose No or Yes.'});
   sh.cfs.push({ref:`E7:E${end}`, dxf:xDxf({color:XC.green,fill:XC.greenTint,b:1}), formula:`$E7="Income"`}, {ref:`E7:E${end}`, dxf:xDxf({color:XC.red,fill:XC.redTint,b:1}), formula:`$E7="Expense"`},
     {ref:`E7:E${end}`, dxf:xDxf({color:XC.purple,fill:XC.purpleTint,b:1}), formula:`$E7="Investment"`}, {ref:`E7:E${end}`, dxf:xDxf({color:XC.brassDark,fill:XC.brassTint,b:1}), formula:`$E7="Cashflow"`},
     {ref:`H7:H${end}`, dxf:xDxf({color:XC.green,b:1,nf:xSignedFormat('+')}), formula:'AND(ISNUMBER($H7),OR(AND($E7="Income",$H7>=0),AND($E7="Expense",$H7<0)))'},
@@ -3863,8 +3864,8 @@ function xTx(sb, template=false){
     {ref:`B7:B${XR}`,type:'custom',f:validDate,strict:true,error:'Enter a valid calendar date.'},
     {ref:`C7:C${XR}`,type:'custom',f:validDesc,strict:true,error:'Enter a description unless the Type is Cashflow.'},
     {ref:`H7:H${XR}`,type:'custom',f:'ISNUMBER($H7)',strict:true,error:'Enter a numeric amount; use 0 explicitly if needed.'});
-  // Only flag rows with actual input, excluding automatic Category/Direction/Person formulas on untouched rows.
-  const started='OR(COUNTA($B7:$C7,$E7:$H7,$K7)>0,$D7<>"",$I7<>"",$J7<>"")',requiredDxf=xDxf({fill:XC.redTint,color:XC.red,b:1});
+  // Do not flag untouched prepared rows: their UPI and No defaults and automatic formulas are not actual inputs.
+  const started=`OR(COUNTA($B7:$C7,$E7,$G7:$H7,$K7)>0,IFERROR(AND($F7<>"",$F7<>"${DEFAULT_PAYMENT}"),TRUE),$D7<>"",$I7<>"",$J7<>"")`,requiredDxf=xDxf({fill:'8B1E2D',color:'FFFFFF',b:1});
   const missing=[['B',`NOT(${validDate})`],['E',`NOT(${validType})`],['C',`AND(${validType},NOT(${validDesc}))`],['D','AND(OR($E7="Income",$E7="Expense",$E7="Investment"),LEN(TRIM($D7&""))=0)'],['H','NOT(ISNUMBER($H7))'],['I','AND($E7="Cashflow",NOT(OR($I7="Given",$I7="Received")))'],['J',`AND($E7="Cashflow",NOT(${validPerson}))`]];
   sh.cfs.unshift(...missing.map(([col,rule])=>({ref:`${col}7:${col}${end}`,dxf:requiredDxf,formula:`AND(${started},${rule})`})));
   const descDir=xCfDescDirection(7),descPerson=xCfDescPerson(7);
@@ -3879,7 +3880,7 @@ function xTx(sb, template=false){
   existingPeople.forEach((name,i)=>sh.put(i+2,23,name,xTD()));
   if(!existingPeople.length)sh.put(2,23,'',xTD());
   sh.cfs.push({ref:`I7:J${end}`,dxf:xDxf({fill:XC.line,color:XC.muted}),formula:'AND($E7<>"Cashflow",I7="")'},
-    {ref:`I7:J${end}`,dxf:xDxf({fill:XC.redTint,color:XC.red,b:1}),formula:'AND($E7<>"Cashflow",I7<>"")'});
+    {ref:`I7:J${end}`,dxf:requiredDxf,formula:'AND($E7<>"Cashflow",I7<>"")'});
   sh.cfs.push({ref:`I7:I${end}`, dxf:xDxf({color:XC.red,fill:XC.redTint,b:1}), formula:`AND($E7="Cashflow",$I7="Given")`}, {ref:`I7:I${end}`, dxf:xDxf({color:XC.green,fill:XC.greenTint,b:1}), formula:`AND($E7="Cashflow",$I7="Received")`});
   // Same-sheet list references avoid Excel's restrictions on cross-sheet data validation.
   // Settings M/N contain eligible category positions. N/O here compact those positions into live lists.
@@ -3893,7 +3894,7 @@ function xTx(sb, template=false){
   }
   sh.valid.push({ref:`D7:D${XR}`,f:'INDIRECT(IF($E7="Income","N2:N"&MAX(2,$N$1+1),IF($E7="Expense","O2:O"&MAX(2,$O$1+1),IF($E7="Investment","S2:S"&MAX(2,$S$1+1),IF($E7="Cashflow","M5","M4")))))',strict:true,error:'Choose Type first, then a matching Category. Add or change categories in Settings.'});
   sh.cfs.push({ref:`D7:D${end}`,dxf:xDxf({fill:XC.line,color:XC.muted}),formula:'OR(AND($E7="Cashflow",OR($D7="",$D7="Cashflow")),AND($E7="",$D7=""))'},
-    {ref:`D7:D${end}`,dxf:xDxf({fill:XC.redTint,color:XC.red,b:1}),formula:`AND($D7<>"",OR(AND($E7="Income",SUMPRODUCT(--EXACT($N$2:$N$${listEnd},$D7))=0),AND($E7="Expense",SUMPRODUCT(--EXACT($O$2:$O$${listEnd},$D7))=0),AND($E7="Investment",SUMPRODUCT(--EXACT($S$2:$S$${listEnd},$D7))=0),AND($E7="Cashflow",$D7<>"Cashflow"),$E7=""))`});
+    {ref:`D7:D${end}`,dxf:requiredDxf,formula:`AND($D7<>"",OR(AND($E7="Income",SUMPRODUCT(--EXACT($N$2:$N$${listEnd},$D7))=0),AND($E7="Expense",SUMPRODUCT(--EXACT($O$2:$O$${listEnd},$D7))=0),AND($E7="Investment",SUMPRODUCT(--EXACT($S$2:$S$${listEnd},$D7))=0),AND($E7="Cashflow",$D7<>"Cashflow"),$E7=""))`});
   // Original category/type pairs preserve history if categories were renamed, deleted or retyped.
   // They are compatibility metadata, not a security boundary, and are independent of transaction sorting.
   sh.hidden.add(16);sh.hidden.add(17);sh.put(1,16,X_CATEGORY_V3,xTD());
@@ -3904,9 +3905,9 @@ function xTx(sb, template=false){
   const historicalBlank=list.filter(t=>t.type!=='Cashflow'&&!String(t.description??'').trim());
   historicalBlank.forEach((t,i)=>sh.put(i+2,18,xDescriptionKey(t),xTD()));
   sh.valid.push({ref:`F7:F${XR}`, list:pays.join(','),quiet:true});
-  // Deleted rows are visibly muted and no longer flag missing/conflicting inputs.
-  sh.cfs=sh.cfs.map(c=>({...c,formula:`AND($U7<>"Delete",${c.formula})`}));
-  sh.cfs.unshift({ref:`B7:K${end} U7:U${end}`,dxf:xDxf({fill:XC.line,color:XC.muted}),formula:'$U7="Delete"'});
+  // Deleted rows are muted and crossed out across all visible transaction columns; other conditional formats do not apply.
+  sh.cfs=sh.cfs.map(c=>({...c,formula:`AND($U7<>"Yes",${c.formula})`}));
+  sh.cfs.unshift({ref:`B7:K${end} U7:U${end}`,dxf:xDxf({fill:XC.line,color:XC.muted,strike:true}),formula:'$U7="Yes"'});
   return sh;
 }
 
@@ -4044,9 +4045,9 @@ function xSet(sb){
   xHead(sh, 'Settings', `Profile · budget & categories · exported ${niceDate(today())}`, 10);
   xH3(sh, 4, 2, 10, 'How to use this workbook');
   [ 'Edit input cells, save, then Settings → Import from Excel. Review validation and balance preview. Export JSON for a complete backup.',
-    'Transactions: choose Type first; Category follows the Income, Expense, Investment or Expense+Income scope in Settings. Cashflow Category fills automatically; Use the Person dropdown or type a new name. Given Ram / Received Ram fills direction and Person. Choose Delete in Row action to exclude a row; Keep or blank restores it.',
+    'Transactions: choose Type first; Category follows the Income, Expense, Investment or Expense+Income scope in Settings. Cashflow Category fills automatically; Use the Person dropdown or type a new name. Given Ram / Received Ram fills direction and Person. New rows default Payment to UPI and Delete to No. Select Yes in Delete to cross out and exclude a row; select No or clear the cell to restore it.',
     'Salary: all inputs are in Salary. Use the section links for custom components, earlier-year totals and revisions. Unhide technical columns only when needed; keep headers and metadata.',
-    'Formulas are hidden by default; calculated cells recalculate. Input cells and prepared empty rows are editable. Do not delete whole Transactions worksheet rows: use Row action to preserve metadata. Review → Unprotect Sheet enables structural edits elsewhere (no password).',
+    'Formulas are hidden by default; calculated cells recalculate. Input cells and prepared empty rows are editable. Do not delete whole Transactions worksheet rows: use the Delete column to preserve metadata. Review → Unprotect Sheet enables structural edits elsewhere (no password).',
     'Choose Year on Dashboard for its reports, or Year and Month in Settings for the budget. Lists follow transaction dates; reporting selections and calculated totals are not imported.' ]
     .forEach((t,i)=>{sh.put(5+i,2,t,{font:{sz:10,color:XC.text},wrap:true,v:'center',indent:1});sh.merge(5+i,2,5+i,10);sh.rowH[5+i]=34;});
   xH3(sh, 11, 2, 4, 'Profile');
@@ -4603,19 +4604,25 @@ function xParse(book){
   const categoryRules=categoryV3||categoryV2||categoryV1,requiredRules=book.transactions?.get(1)?.[18]===X_TX_REQUIRED_V1,txCategoryChecks=[];
   const cfMarker=book.transactions?.get(1)?.[20], cfExplicitOnly=cfMarker===X_CF_DESC_V2;
   const cfDescriptionRules=cfExplicitOnly||cfMarker===X_CF_DESC_V1;
+  // Keep the original marker: older app versions reject the renamed header rather than silently ignoring Yes.
+  // A marked workbook may have either the new Delete column or the legacy Row action column, never both.
   const deleteRules=book.transactions?.get(1)?.[22]===X_TX_DELETE_V1;
-  if(deleteRules&&T&&!('row action' in T.cols))bad('Transactions',T.row,'Row action header missing or renamed');
+  const deleteColumn=T&&'delete' in T.cols?'delete':'row action',newDelete=deleteColumn==='delete';
+  const prefilledDefaults=deleteRules&&newDelete&&book.transactions?.get(2)?.[22]===X_TX_DEFAULTS_V1;
+  if(deleteRules&&T&&(('delete' in T.cols)===('row action' in T.cols)))bad('Transactions',T.row,'Delete column missing, renamed or duplicated');
   const historicalBlank=new Set();
   if(requiredRules) for(const [r,cells] of book.transactions)if(r>=2&&typeof cells[18]==='string')historicalBlank.add(cells[18]);
   let cfIn=false,normalizedCashflowCategories=0,deletedRows=0;
   if(T){
     const types={income:'Income',expense:'Expense',investment:'Investment',cashflow:'Cashflow'},list=[],seen=new Set();
-    xRows(T,deleteRules?[...txFields,'row action']:txFields,true).forEach(x=>{
+    xRows(T,deleteRules?[...txFields,deleteColumn]:txFields,true).forEach(x=>{
       if(deleteRules){
-        const action=String(x.get('row action')??'').toLowerCase();
-        if(x.cellError('row action')||x.formula('row action')||!['','keep','delete'].includes(action)){bad('Transactions',x.r,'invalid Row action; choose Keep or Delete');return;}
-        if(action==='delete'){deletedRows++;return;}
-        if(!txFields.some(k=>x.get(k)!==undefined||x.cellError(k)))return;
+        const action=String(x.get(deleteColumn)??'').toLowerCase();
+        const allowed=newDelete?['','no','blank','yes']:['','keep','delete']; // Blank remains accepted from the previous export format.
+        if(x.cellError(deleteColumn)||x.formula(deleteColumn)||!allowed.includes(action)){bad('Transactions',x.r,newDelete?'invalid Delete value; choose No or Yes':'invalid Row action; choose Delete or leave blank');return;}
+        if(action===(newDelete?'yes':'delete')){deletedRows++;return;}
+        // Defaults alone are not a transaction. Preserve validation for other payment-only inputs and older exports.
+        if(!txFields.some(k=>x.cellError(k)||(x.get(k)!==undefined&&!(prefilledDefaults&&k==='payment'&&!x.formula(k)&&String(x.get(k)).toLowerCase()===DEFAULT_PAYMENT.toLowerCase()))))return;
       }
       if(txFields.some(k=>x.cellError(k))){bad('Transactions',x.r,'Excel error or boolean in an input cell');return;}
       const date=xDateIso(x.get('date'),book.date1904),type=types[xNorm(x.get('type'))],amount=strictLedgerNumber(x.get('amount'));
@@ -4652,7 +4659,7 @@ function xParse(book){
     const nCf=list.filter(t=>t.cf).length;
     info.push((list.length-nCf)+' transactions + '+nCf+' cashflow entries');
     if(normalizedCashflowCategories)info.push(normalizedCashflowCategories+' Cashflow categories automatically normalized');
-    if(deletedRows)info.push(deletedRows+' row(s) marked Delete excluded');
+    if(deletedRows)info.push(deletedRows+' row(s) marked for deletion excluded');
   }
   // Only import a separate Cashflow detail table from legacy files. The modern sheet is a derived view.
   const C=!out.cfInTx&&xTable(book['cashflow'],['date','name','type','notes','amount']);

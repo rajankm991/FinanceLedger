@@ -25,6 +25,14 @@ vm.createContext(ctx);vm.runInContext(src,ctx);
  check(a.includes('autocomplete="off"')&&a.includes('type="text"')&&a.includes('value=""'),'new amount field empty and remains text calculator input');
  check(markupField('f_desc').includes('autocomplete="off"')&&markupField('f_notes').includes('autocomplete="off"'),'description and notes protected explicitly');
  check(body.includes('Private Person')&&body.includes('Private Payment'),'in-session app-managed dropdowns still show saved people and payment modes');
+ const paymentMarkup=()=>body.match(/<select id="f_pay"[\\s\\S]*?<\\/select>/)?.[0]||'';
+ check(paymentMarkup().includes('value="UPI" selected'),'new manual transaction defaults to UPI even with a custom payment list');
+ txForm(0,'Cashflow');check(paymentMarkup().includes('value="UPI" selected'),'new Cashflow defaults to UPI');
+ const originalPayment=S.transactions[0].payment;
+ txForm(S.transactions[0].id);check(paymentMarkup().includes('value="'+originalPayment+'" selected'),'editing an existing transaction retains payment mode');
+ S.transactions[0].payment='';txForm(S.transactions[0].id);
+ check(paymentMarkup().includes('value="" selected'),'editing intentionally blank payment preserves it');S.transactions[0].payment=originalPayment;
+ 
  check(parseAmountExpression('120+80')===200,'amount arithmetic retained');
  txForm(0);check(markupField('f_amt').match(/name="([^"]+)"/)[1]!==firstName,'new forms never reuse form-history name');
  // Simulate previous session details, draft, export buffer and recovery data.

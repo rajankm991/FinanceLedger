@@ -831,3 +831,42 @@ The reported Amount suggestion menu contains previously entered numeric values e
 - Both public privacy pages are updated together to explain that the app opts out of form history but cannot remove data managed separately by a browser or keyboard. The HTML build ID and service-worker cache are restamped after changes to the web assets. No change to the application ID, manifest, signing credentials, dependencies, icons or native plugin contract is required.
 - `README.md` and `PLAY-STORE-GUIDE.md` explain the shared release gate, local verification command and remaining manual testing. Keep the complete repository tree, including hidden `.github` workflows.
 - These are source-level and offline synthetic test gates, not live Google sign-in, Excel UI, Gradle compilation, device installation or actual publication. Validate those on the target browser and Android devices before a production release.
+
+
+## 34. Excel Row action: blank or Delete, with strikethrough — 30 December 2026
+
+- Fresh Transactions sheets have an empty Row action by default. The list validation for U7:U20000 offers only Delete and permits clearing the cell back to blank. Use Clear Contents (or Delete on the keyboard) to undo a pending deletion before import. Keep is no longer offered in the new dropdown or current instructions.
+- Selecting Delete conditionally formats B:K and U (every visible transaction input and action cell) with a muted grey fill, muted font colour and native Excel font strikethrough. The differential style serializer emits `<strike/>` only for the new deletion format. Existing validation-warning and type/amount rules remain suppressed on marked rows. Clearing the action automatically restores normal formatting and calculations. The strike crosses the cell contents, not the blank space between them.
+- Preserve the V1 row-action marker and import interpretation so previously exported workbooks still recognize Delete and legacy Keep. This avoids a format migration; Keep is treated as the older equivalent of blank by the importer only. No physical rows, records, or hidden metadata are removed by an Excel selection; exclusions and protected import/recovery remain unchanged.
+- Updated the app's usage guide, workbook instructions, README and regression tests; restamped the service worker. No Android native, workflow, dependency, signing or manifest update is required for this Excel-only change. Re-export a workbook after updating.
+
+Verification: `npm run verify:all` passed the source preflight and all 60 offline regression checks (22 Excel, 24 Drive, 14 form privacy). Also generated an actual sample XLSX in memory and inspected the Transactions XML and referenced differential style: Delete-only list, allowBlank=1, stop-error validation, conditional rule covering B7:K20000 and U7:U20000, and native font strike. Interactive Microsoft Excel rendering was not exercised here.
+
+
+## 35. Excel Delete column: Blank or Yes — 30 December 2026
+
+- Rename Transactions column U from Row action to Delete. Initial cells are truly empty. Native list validation for U7:U20000 offers the two explicit choices Blank and Yes; a cleared cell is also valid and means no deletion.
+- Yes controls the existing muted-grey strikethrough formatting across all visible transaction cells. Blank (the selectable text) or an empty cell restores formatting and inclusion. Replaced every prior Delete flag criterion in active dates, Person_Order, transaction/report sums, category totals, Cashflow amounts and formatting with Yes. All other calculations and protection remain unchanged.
+- The importer identifies the new or legacy column by its header and checks its corresponding values: new Delete accepts empty/Blank/Yes; legacy Row action accepts empty/Keep/Delete. A missing or duplicated header in a marked workbook is rejected. The original row-action marker intentionally remains so older app builds reject the renamed header rather than silently overlooking deleted rows. Current builds continue to import older workbooks.
+- Updated instructions in the app, workbook and README, the Excel regression suite and service-worker stamp. Re-export after deployment. No change to the Android wrapper, existing CI workflow, app identity or dependencies is needed.
+
+Verification: source preflight and all 65 regression checks passed (27 Excel, 24 Drive, 14 form privacy). A fresh sample XLSX generated in memory confirmed the Delete header, empty default cell, Blank/Yes list with allowBlank=1 and stop validation, the Yes-triggered whole-visible-row native strikethrough differential format, and absence of the old Delete flag criteria across all five worksheets. Interactive Microsoft Excel UI and actual device deployment were not tested.
+
+
+## 36. Dark-red Excel required-field highlights — 30 December 2026
+
+- In Transactions, the required and conflicting-input differential format uses dark-red fill `8B1E2D` and bold white text `FFFFFF`. Missing or invalid date, Type, Description, Category, Amount, Cashflow direction and Person are flagged by the existing conditional formulas. The same warning style is used for conflicting Cashflow shortcut values, irrelevant Cashflow fields and nonmatching category values.
+- Existing started-row logic leaves untouched rows unhighlighted. Optional fields retain their ordinary style. Valid Income, Expense, Investment and Cashflow formatting remains unchanged. Delete = Yes still disables all required-field warnings and applies the muted strikethrough to the marked row. No validation values, formulas or import behavior changed.
+- Updated the Excel regression checks, app/README guidance and service-worker cache stamp. Export a fresh workbook after deployment.
+
+Verification: source preflight and all 70 offline checks passed (32 Excel, 24 Drive, 14 form privacy). Also generated a fresh sample XLSX in memory and validated the dark-red/bold-white differential style, all 11 warning-rule references and the Delete = Yes suppression condition. Interactive Microsoft Excel rendering was not exercised.
+
+
+## 37. Excel Delete No/Yes and default Payment UPI — 30 December 2026
+
+- Transactions column U now defaults to No in every prepared row and offers exactly No and Yes. Yes keeps the previous strikethrough and report/import exclusions; No or a cleared cell restores the row. The importer also accepts legacy Blank in the previous Delete-column format and Keep/Delete in older Row action workbooks.
+- New manual transaction forms (all four Types, web/PWA/Android) start with Payment mode UPI, via a shared DEFAULT_PAYMENT constant. Explicit choices remain editable, and opening an existing record preserves its saved payment mode, including an intentionally empty value. Messages, salary-generated transactions and card-derived transactions retain their actual source payment details rather than assuming UPI.
+- Excel copies existing saved payment values as before; prepared new rows have editable plain UPI in F and No in U. A protected defaults marker in V2 identifies these prefilled rows. Updated the started-row conditional-format formula and marked-transaction importer so defaults alone do not count as actual transaction input. Other payment-only values, partially filled rows and cell errors still require review. Older exports without the defaults marker retain their previous validation behavior.
+- Updated current guide text, README, Excel and form-privacy regression tests and synchronized the HTML/service-worker build stamp. Re-export an Excel workbook after updating.
+
+Verification: source preflight and all 85 offline regression checks passed (43 Excel, 24 Drive, 18 form/privacy). The tests include a full prepared 20,000-row transaction grid, with 19,989 default-only sample rows correctly ignored, partial and error inputs still rejected, existing blank/Net Banking preserved, new UPI and user-edited modes round-tripping, and both legacy deletion formats. Generated an actual sample XLSX in memory and verified No in U7/U12/U20000, UPI in F12/F20000, Net Banking in the existing F7 row, the hidden defaults marker and No/Yes list validation, and the dark-red and strikethrough rules. Interactive Microsoft Excel, live Drive and device installation were not tested.
