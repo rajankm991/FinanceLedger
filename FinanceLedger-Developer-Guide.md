@@ -930,3 +930,11 @@ The dashboard indexes entries for each period, type and Cashflow direction while
 Desktop navigation uses the sidebar breakpoint and a fine pointer. The Back button uses browser history with numeric view IDs. Filters, chart visibility and scroll positions stay in memory for up to 60 views. Reset and logout clear the view map. Dialogs have separate history entries. Mobile and native navigation keep their existing Back behavior.
 
 Enabled buttons, dropdowns and clickable text share a pointer and rounded green hover outline. Text fields retain the text cursor. Labelled fields use a single outer border on hover and one focus outline. Standalone control selectors exclude descendants of .field, including nested date filters. Keep keyboard focus visible on separate clear buttons. Compact table actions and dropdown options use an 8px radius, and regular fields use 12px. Keyboard focus has a separate high-contrast outline. Native menu option rendering depends on the operating system.
+
+## 47. Renaming categories
+
+Settings and the transaction category manager share categoryEditError, renameCategoryRecords and renameCategoryViews. Names are trimmed. Blank values, reserved Cashflow and internal names beginning with two underscores, and duplicate category names ignoring case are rejected. Case-only renames of the same category are permitted.
+
+A rename updates matching category references on non-Cashflow transactions and pending records. It preserves category budgets, repeat dates, amounts and descriptions. Only generated monthly merchant labels are renamed. Recurrence keys follow the new name to avoid duplicate entries. Renaming Salary as an income category also directs future automatic salary entries to its new name while it remains eligible for income.
+
+After a successful save, update category selections in transaction filters, desktop history and parked form drafts. Prior exports and recovery backups keep their original content. Run npm run verify:all to exercise both rename paths and duplicate prevention.
