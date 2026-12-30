@@ -11,7 +11,12 @@
     "aab": "npm run assets && node scripts/prepare-android.js release && node scripts/run-gradle.js bundleRelease",
     "assets": "python3 scripts/generate-assets.py",
     "verify": "node scripts/verify-project.js",
-    "verify:source": "node scripts/verify-project.js --public-source"
+    "verify:source": "node scripts/verify-project.js --public-source",
+    "verify:drive": "node scripts/verify-drive-flow.js",
+    "verify:privacy": "node scripts/verify-form-privacy.js",
+    "verify:excel": "node scripts/verify-excel.js",
+    "verify:regression": "npm run verify:excel && npm run verify:drive && npm run verify:privacy",
+    "verify:all": "npm run verify:source && npm run verify:regression"
   },
   "dependencies": {
     "@capacitor/android": "^8.0.0",

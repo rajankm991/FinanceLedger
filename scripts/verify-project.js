@@ -20,6 +20,9 @@ assert(read('www/privacy.html')===read('docs/privacy-policy.html'),'Privacy page
 for(const name of ['@capacitor/core','@capacitor/android','@capacitor/app','@capacitor/filesystem','@capacitor/share'])assert(pkg.dependencies[name],'Missing dependency: '+name);
 for(const name of ['BioLockPlugin','MainActivity','NotifInboxPlugin','NotifListener','NotifStore'])assert(read('resources/android/java/'+name+'.java').includes('package __APP_ID__;'),'Native source package template: '+name);
 assert(read('resources/android/res/xml/finance_data_extraction_rules.xml').includes('<device-transfer>'),'Missing storage backup exclusions');
+const activity=read('resources/android/java/MainActivity.java');
+assert(activity.includes('getBridge().getWebView()')&&activity.includes('IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS')&&activity.includes('setSaveFormData(false)'), 'Missing native form-history privacy guard');
+for(const script of ['verify-excel.js','verify-drive-flow.js','verify-form-privacy.js'])assert(fs.existsSync(path.join(root,'scripts',script)), 'Missing regression suite: '+script);
 if(process.argv.includes('--public-source')){
  assert(!fs.existsSync(path.join(root,'resources/debug.keystore')),'Do not commit the debug signing key. Use GitHub Secrets.');
  assert(/\bdeviceClientSecret\s*:\s*''/.test(html),'Android OAuth credential must be empty in repository source.');

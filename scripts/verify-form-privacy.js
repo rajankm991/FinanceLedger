@@ -1,0 +1,45 @@
+// Offline form privacy regression checks. No browser profile, accounts or real ledger data used.
+const fs=require('fs'),vm=require('vm'),path=require('path'),assert=require('assert');
+const html=fs.readFileSync(path.join(__dirname,'..','www','index.html'),'utf8');
+const src=[...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m=>m[1]).find(s=>s.includes('function syncRun')).split('\ninstallWriteGuards();')[0];
+const fields=[...html.matchAll(/<(input|textarea)\b[^>]*>/g)].map(m=>m[0]).filter(t=>! /\btype="(?:file|checkbox|radio|range|button|submit|hidden)"/.test(t));
+assert(fields.length>=50);
+for(const tag of fields){assert(tag.includes('autocomplete="off"'),tag.slice(0,100));assert(tag.includes('name="${privateInputName()}"'),tag.slice(0,100));}
+console.log('PASS',fields.length,'editable input templates disable browser autocomplete and use non-reused names');
+assert(!/<select[^>]*privateInputName/.test(html),'Native select controls must be unchanged');
+console.log('PASS native select controls unaffected');
+const noop=()=>{},data=new Map(),nodes=new Map(),storage={getItem:k=>data.get(k)??null,setItem:(k,v)=>data.set(k,v),removeItem:k=>data.delete(k),key:i=>[...data.keys()][i]??null,get length(){return data.size;}};
+const doc={addEventListener:noop,getElementById:id=>nodes.get(id)||null,querySelector:()=>null,querySelectorAll:()=>[],documentElement:{style:{setProperty:noop},classList:{add:noop,remove:noop,toggle:noop}},body:{addEventListener:noop,classList:{add:noop,remove:noop,toggle:noop}}};
+const ctx={console,document:doc,localStorage:storage,sessionStorage:storage,navigator:{},location:{protocol:'https:',href:'https://example.test/index.html'},setTimeout:noop,setInterval:noop,clearTimeout:noop,clearInterval:noop,addEventListener:noop,removeEventListener:noop,TextEncoder,TextDecoder,Blob,Response,URL,Uint8Array,DataView,atob,btoa,performance,matchMedia:()=>({matches:false,addEventListener:noop}),innerWidth:1200,crypto:require('crypto').webcrypto,confirm:()=>true,nodes};ctx.window=ctx;
+vm.createContext(ctx);vm.runInContext(src,ctx);
+(async()=>{await vm.runInContext(`(async()=>{
+ const check=(v,m)=>{if(!v)throw Error(m);console.log('PASS',m);};
+ let body='',gateCount=0;
+ sheet=(title,html,acts)=>{body=html};
+ closeSheet=()=>{};render=()=>{};toast=()=>{};gateShow=()=>{gateCount++};gateHide=()=>{};welcomeReplay=()=>{};
+ refreshCats=()=>{};cfToggle=()=>{};clearDriveSession=()=>{};pauseNativeCapture=async()=>true;updateAmountPreview=()=>{};
+ const markupField=(id)=>[...body.matchAll(/<input\\b[^>]*>/g)].map(m=>m[0]).find(t=>t.includes('id="'+id+'"'));
+ authSet({mode:'guest',profileDone:1});localStorage.setItem('rfm_tx_group_date','1');
+ S=sampleLedger();S.settings.name='Previous guest';S.customLists={people:['Private Person'],payments:['Private Payment']};S.categories.push({name:'Private Category',kind:'Expense',budget:0});save(false);
+ txForm(0);const a=markupField('f_amt'),firstName=a.match(/name="([^"]+)"/)[1]; 
+ check(a.includes('autocomplete="off"')&&a.includes('type="text"')&&a.includes('value=""'),'new amount field empty and remains text calculator input');
+ check(markupField('f_desc').includes('autocomplete="off"')&&markupField('f_notes').includes('autocomplete="off"'),'description and notes protected explicitly');
+ check(body.includes('Private Person')&&body.includes('Private Payment'),'in-session app-managed dropdowns still show saved people and payment modes');
+ check(parseAmountExpression('120+80')===200,'amount arithmetic retained');
+ txForm(0);check(markupField('f_amt').match(/name="([^"]+)"/)[1]!==firstName,'new forms never reuse form-history name');
+ // Simulate previous session details, draft, export buffer and recovery data.
+ ui.f.q='Private Search';ui.f.cat='Private Category';ui.f.person='Private Person';ui.f.through='2026-01-01';ui.cf.name='Private Person';ui.cc.q='Private Card';ui.pick.tx={1:true};ui.sel={secret:true};ui.customReturn={form:{amount:'10000'}};ui.ccMsgNewIds=[1];
+ sheetDrafts.set('tx:0',{node:{}});LAST_FILES=[{name:'private-export',data:'private'}];makeImportBackup();localStorage.setItem(KEY+'_damaged_test','private');
+ const oldEpoch=fieldEpoch;await logoutDo();
+ check(gateCount===1&&!authGet()&&S.transactions.length===0&&S.settings.name===''&&!S.customLists,'logout actually clears ledger/profile and custom lists');
+ check(!ui.f.q&&!ui.f.cat&&!ui.f.person&&!ui.f.through&&!ui.cf.name&&!ui.cc.q&&!Object.keys(ui.pick.tx).length&&!ui.sel&&!ui.customReturn&&!ui.ccMsgNewIds.length,'logout clears prior search, person, filters, row IDs and draft context');
+ check(sheetDrafts.size===0&&!importBackupGet()&&!localStorage.getItem(KEY+'_damaged_test')&&!LAST_FILES.length,'logout clears parked drafts, recovery, damaged backup and export buffer');
+ check(fieldEpoch!==oldEpoch&&ui.txGroupDate===true,'logout rotates form-history namespace while keeping saved presentation preference');
+ gateGuest();txForm(0);check(ui.tab==='home'&&!body.includes('Private Person')&&!body.includes('Private Payment')&&markupField('f_amt').includes('value=""')&&markupField('f_amt').match(/name="([^"]+)"/)[1]!==firstName,'new guest form contains no previous values or custom options');
+ check(customLists().payments.includes('UPI')&&customLists().people.length===0&&catNames('Expense').includes('Food & Dining'),'default payment and category choices remain');
+ // Clear Everything resets session UI and changes input identity, but preserves current mode and stays in Settings.
+ S=sampleLedger();save(false);ui.f.q='Previous search';ui.cf.name='Rahul';ui.customReturn={private:true};ui.tab='settings';
+ nodes.set('r_conf',{value:'DELETE'});const clearEpoch=fieldEpoch;resetGo();nodes.delete('r_conf');
+ check(S.transactions.length===0&&authGet().mode==='guest'&&ui.tab==='settings'&&!ui.f.q&&!ui.cf.name&&!ui.customReturn&&fieldEpoch!==clearEpoch,'Clear everything wipes data and transient form state without logging out');
+ console.log('All form privacy checks completed');
+ })()`,ctx)})().catch(e=>{console.error(e);process.exitCode=1});

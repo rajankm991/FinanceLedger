@@ -5,6 +5,8 @@ const run = (cmd,args) => { const r=cp.spawnSync(cmd,args,{cwd:root,stdio:'inher
 const npm = process.platform==='win32'?'npx.cmd':'npx';
 run(process.execPath,[path.join(__dirname,'stamp-build.js'),'www']);
 run(process.execPath,[path.join(__dirname,'verify-project.js')]);
+// Stop local APK/AAB packaging if any ledger regression fails.
+for(const test of ['verify-excel.js','verify-drive-flow.js','verify-form-privacy.js'])run(process.execPath,[path.join(__dirname,test)]);
 if(!fs.existsSync(path.join(root,'android','app','src','main','AndroidManifest.xml')))run(npm,['cap','add','android']);
 run(process.execPath,[path.join(__dirname,'apply-icons.js')]);
 run(process.execPath,[path.join(__dirname,'apply-notif.js')]);

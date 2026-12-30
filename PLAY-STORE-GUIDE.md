@@ -31,6 +31,8 @@ Use `www/icon-512.png` as the current app icon. Capture the current desktop/mobi
 
 ## 4. Build and release
 
+The workflow checks public-source safety and stops before packaging if any Excel, Google Drive or form-history privacy regression fails. For a local source check, run `npm run verify:all` from the repository root (Node 22+). The checks use synthetic data and do not replace the device and Play Console review below.
+
 1. Open **Actions → Release to Google Play → Run workflow**.
 2. Use an appropriate testing track and draft status while validating. The workflow also supports version tags.
 3. Download the signed `FinanceLedger.aab` artifact. If the publishing service account is configured, the workflow can upload it; otherwise upload the artifact manually through Play Console.

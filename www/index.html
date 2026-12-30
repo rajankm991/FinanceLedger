@@ -52,7 +52,7 @@
 })();
 </script>
 <meta name="theme-color" content="#f3f6fb">
-<meta name="build" content="local-fea60e98225e">
+<meta name="build" content="local-e4f81cfa8922">
 <title>Finance Ledger</title>
 <link rel="manifest" href="./manifest.json">
 <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png?brand=189ac04e18ac">
@@ -611,10 +611,25 @@ const SAL_KIND_DEFAULTS=Object.freeze({basic:'Add',hra:'Add',conAll:'Add',medAll
 const SAL_TREATMENTS=['Add','Deduct','CTC only'];
 let S = load();
 const now = new Date();
-const ui = { txGroupDate:(()=>{try{return localStorage.getItem('rfm_tx_group_date')==='1';}catch(e){return false;}})(), tab:'home', year: now.getFullYear(), month: now.getMonth()+1,
-  f:{year:String(now.getFullYear()),month:String(now.getMonth()+1),type:'',cat:'',q:'',person:''}, sort:{key:'date',dir:-1}, limit:100,
-  cf:{name:'',type:'',q:''}, csort:{key:'date',dir:-1}, climit:100, salFy:null, cfPeopleSort:'abs',
-  cc:{year:String(now.getFullYear()),month:String(now.getMonth()+1),card:'',added:'',q:''}, ccsort:{key:'date',dir:-1}, cclimit:100, ccMsgNewIds:[], pick:{tx:{},cf:{},cc:{}} };
+function freshLedgerUi(){
+  const d=new Date();
+  return {txGroupDate:(()=>{try{return localStorage.getItem('rfm_tx_group_date')==='1';}catch(e){return false;}})(),tab:'home',year:d.getFullYear(),month:d.getMonth()+1,
+    f:{year:String(d.getFullYear()),month:String(d.getMonth()+1),type:'',cat:'',q:'',person:''},sort:{key:'date',dir:-1},limit:100,
+    cf:{name:'',type:'',q:''},csort:{key:'date',dir:-1},climit:100,salFy:null,cfPeopleSort:'abs',
+    cc:{year:String(d.getFullYear()),month:String(d.getMonth()+1),card:'',added:'',q:''},ccsort:{key:'date',dir:-1},cclimit:100,ccMsgNewIds:[],pick:{tx:{},cf:{},cc:{}}};
+}
+const ui=freshLedgerUi();
+// A browser's own form history is separate from the ledger. Suppress autocomplete and
+// avoid reusing editable-field names on each new form or account session, without changing JS IDs.
+const newFieldEpoch=()=>Date.now().toString(36)+'_'+Math.random().toString(36).slice(2,12);
+let fieldEpoch=newFieldEpoch(),fieldSerial=0;
+const privateInputName=()=>`fl_${fieldEpoch}_${++fieldSerial}`;
+function resetLedgerUi(tab='home'){
+  stopGuideSetup();clearTimeout(welcomeNextTimer);welcomeNextTimer=null;
+  Object.keys(ui).forEach(k=>delete ui[k]);Object.assign(ui,freshLedgerUi(),{tab});
+  fieldEpoch=newFieldEpoch();fieldSerial=0;
+  LAST_FILES=[]; // discard the previous ledger's in-memory Excel export buffer
+}
 
 /* Medical insurance and Gratuity are annual amounts. Salary months are never projected: only months you have entered (or that were carried forward after they ended) exist. */
 function salBackfill(d){
@@ -1070,7 +1085,7 @@ function rescue(e){
     <button class="loadbtn danger" onclick="rescueReset()">Start fresh</button></p></div>`;
 }
 function rescueSave(){ let raw = ''; try { raw = localStorage.getItem(KEY) || JSON.stringify(S); } catch(e){ raw = JSON.stringify(S); } download('finance_ledger_data_' + today() + '.json', raw, 'application/json'); }
-function rescueReset(){ if (!confirm('Delete everything stored in this browser and start with an empty ledger? Download your data first if you want a copy.')) return; S=seedState();if(!save())return;clearSheetDrafts();purgeLedgerBackups();ui.tab='home';render(); }
+function rescueReset(){ if (!confirm('Delete everything stored in this browser and start with an empty ledger? Download your data first if you want a copy.')) return; S=seedState();if(!save())return;clearSheetDrafts();purgeLedgerBackups();resetLedgerUi();render(); }
 function go(t){
   const inTab = !!(history.state && history.state.tab && history.state.tab !== 'home');
   if (t === 'home' && inTab){ history.back(); return; }          // the popstate handler below shows the Dashboard
@@ -1315,8 +1330,8 @@ function vLedger(){
     ${field('Person', `<select ${type && type!=='Cashflow'?'disabled':''} onchange="ui.f.person=this.value;ui.limit=100;drawTxn()">${opts(['',...people().map(p=>p.name).sort()],ui.f.person).replace('>—<','>All<')}</select>`)}
     ${field('Category', `<select ${type==='Cashflow'?'disabled':''} onchange="ui.f.cat=this.value;ui.limit=100;drawTxn()">${opts(['',...allCats],ui.f.cat).replace('>—<','>All<')}</select>`)}
     ${type==='Cashflow'?field('Direction',`<select aria-label="Cashflow direction" onchange="txDirectionChange(this.value)">${opts(['','Given','Received'],ui.f.direction||'').replace('>—<','>All<')}</select>`):''}
-    ${ui.f.through?field('Through date (inclusive)',`<div class="fl-through-control"><input type="date" aria-label="Through date" value="${esc(ui.f.through)}" onchange="txThroughChange(this.value)"><button type="button" class="fl-clear-through" title="Clear through date" aria-label="Clear through date" onclick="txThroughChange('')">×</button></div>`):''}
-    <div class="field wide"><label>Search (description)</label><input type="search" value="${esc(ui.f.q)}" placeholder="e.g. groceries, rent, a place or person…" oninput="ui.f.q=this.value;ui.limit=100;drawTxn()"></div>
+    ${ui.f.through?field('Through date (inclusive)',`<div class="fl-through-control"><input autocomplete="off" name="${privateInputName()}" type="date" aria-label="Through date" value="${esc(ui.f.through)}" onchange="txThroughChange(this.value)"><button type="button" class="fl-clear-through" title="Clear through date" aria-label="Clear through date" onclick="txThroughChange('')">×</button></div>`):''}
+    <div class="field wide"><label>Search (description)</label><input autocomplete="off" name="${privateInputName()}" type="search" value="${esc(ui.f.q)}" placeholder="e.g. groceries, rent, a place or person…" oninput="ui.f.q=this.value;ui.limit=100;drawTxn()"></div>
     <button class="loadbtn light resetbtn" onclick="resetTx()" title="Tap: current month and year · double tap: clear all filters">↺ Reset filters</button>
   </div>
   <div class="panel"><label style="display:flex;align-items:center;gap:8px;margin:0 0 10px;font-size:12px;font-weight:600;cursor:pointer"><input type="checkbox" id="txGroupDate" ${ui.txGroupDate?'checked':''} onchange="ui.txGroupDate=this.checked;try{localStorage.setItem('rfm_tx_group_date',this.checked?'1':'0')}catch(e){}drawTxn()" style="width:16px;height:16px;margin:0;flex:none">Group transactions by date</label><div class="tscroll"><table><thead><tr id="txHead"></tr></thead><tbody id="txBody"></tbody></table></div>
@@ -1443,7 +1458,7 @@ function copyForm(k, ids){        // ids: one entry from its edit form; otherwis
   sheet('Copy ' + n + ' ' + (n === 1 ? P.one : P.many), `
     <label>Date for the copies</label>
     <select id="cp_mode" onchange="$('cp_dwrap').style.display=this.value==='pick'?'block':'none'"><option value="next">Same day, next month</option><option value="pick">Pick a date…</option></select>
-    <div id="cp_dwrap" style="display:none"><input id="cp_date" type="date" value="${today()}" style="margin-top:6px"></div>
+    <div id="cp_dwrap" style="display:none"><input autocomplete="off" name="${privateInputName()}" id="cp_date" type="date" value="${today()}" style="margin-top:6px"></div>
     <p class="note">Everything else is copied as it is, so you can reuse it later. Open any copy afterwards to change it.${k === 'cc' ? ' Copies start with Added_Txn = No.' : ''}</p>`,
     `${B('Cancel', 'light', 'closeSheet()')}${B('Copy', '', `copyDo('${k}',[${ids.join(',')}])`)}`,draftKey);
 }
@@ -1484,7 +1499,7 @@ function vCards(){
     ${field('Month', `<select onchange="ui.cc.month=this.value;ui.cclimit=100;drawCc()"><option value="">All</option>${MONTHS.map((mm, i) => ({mm,i})).map(({mm,i}) => `<option value="${i+1}" ${+f.month === i+1 ? 'selected' : ''}>${mm}</option>`).join('')}</select>`)}
     ${field('Card_Type', `<select onchange="ui.cc.card=this.value;ui.cclimit=100;drawCc()">${opts(['', ...new Set([...L.types, ...S.cards.map(c => c.cardType).filter(Boolean)])], f.card).replace('>—<', '>All<')}</select>`)}
     ${field('Added_Txn', `<select onchange="ui.cc.added=this.value;ui.cclimit=100;drawCc()">${opts(['', 'Yes', 'No'], f.added).replace('>—<', '>All<')}</select>`)}
-    <div class="field wide"><label>Search (desc)</label><input type="search" value="${esc(f.q)}" placeholder="e.g. fuel, groceries, a shop…" oninput="ui.cc.q=this.value;ui.cclimit=100;drawCc()"></div>
+    <div class="field wide"><label>Search (desc)</label><input autocomplete="off" name="${privateInputName()}" type="search" value="${esc(f.q)}" placeholder="e.g. fuel, groceries, a shop…" oninput="ui.cc.q=this.value;ui.cclimit=100;drawCc()"></div>
     <button class="loadbtn light resetbtn" onclick="resetCc()" title="Tap: current month and year · double tap: clear all filters">↺ Reset filters</button>
   </div>
   <div class="panel"><div class="tscroll"><table><thead><tr id="ccHead"></tr></thead><tbody id="ccBody"></tbody></table></div><div id="ccMore" style="text-align:center;margin-top:10px"></div></div><div id="selBar"></div>`;
@@ -1625,7 +1640,7 @@ function ccMessageForm(){
   sheet('Add entry by message (Paste)', `
     <p class="note" style="margin-top:0">Paste one or more bank / credit-card messages. The app will fetch the amount, date, Card_Type, Mode and merchant/description from the message.</p>
     <label>Paste message</label>
-    <textarea id="cc_msg_paste" rows="12" class="ptxt" placeholder="Paste your bank SMS / notification here…"></textarea>
+    <textarea autocomplete="off" name="${privateInputName()}" id="cc_msg_paste" rows="12" class="ptxt" placeholder="Paste your bank SMS / notification here…"></textarea>
     <div id="cc_msg_preview" class="note" style="margin-top:8px"></div>`,
     `${B('Cancel','light','closeSheet()')}${B('Fetch & Add entries','','ccMessageAdd()')}`,draftKey);
   const ta = $('cc_msg_paste');
@@ -1662,14 +1677,14 @@ function ccForm(id, draft){
   const c = draft ? {...base, ...draft} : base;
   ui.ccEditId = id || 0; ui.ccCur = c;
   const pick = (ids, arr, cur, what) => `<select id="${ids}" onchange="ccPick('${ids}',this)">${opts(!cur || arr.includes(cur) ? arr : [cur, ...arr], cur)}<option value="__new">+ Add new…</option><option value="__edit">✎ Edit list (delete choices)…</option></select>
-    <input id="${ids}_new" placeholder="New ${what}" style="display:none;margin-top:6px">`;
+    <input autocomplete="off" name="${privateInputName()}" id="${ids}_new" placeholder="New ${what}" style="display:none;margin-top:6px">`;
   sheet(id ? 'Edit entry' : 'Add entry', `
     <label>Card_Type</label>${pick('cc_type', L.types, c.cardType, 'card type')}
     <label>Mode</label>${pick('cc_mode', L.modes, c.mode, 'mode')}
-    <label>Date</label><input id="cc_date" type="date" value="${c.date}">
-    <label>Amount</label><input id="cc_amt" type="text" inputmode="decimal" step="any" value="${c.amount}">
-    <label>CashBack</label>${(()=>{const vals=[...new Set([...(ccLists().cashback||[]),c.cashback])].sort((a,b)=>a-b);return `<select id="cc_cb" onchange="ccPick('cc_cb',this)">${opts(vals,c.cashback)}<option value="__new">+ Add new…</option><option value="__edit">✎ Edit list…</option></select><input id="cc_cb_new" type="text" inputmode="decimal" min="0" max="100" step="0.01" placeholder="New cashback %" style="display:none;margin-top:6px">`})() }
-    <label>Desc</label><input id="cc_desc" value="${esc(c.desc)}">
+    <label>Date</label><input autocomplete="off" name="${privateInputName()}" id="cc_date" type="date" value="${c.date}">
+    <label>Amount</label><input autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" name="${privateInputName()}" id="cc_amt" type="text" inputmode="decimal" step="any" value="${c.amount}">
+    <label>CashBack</label>${(()=>{const vals=[...new Set([...(ccLists().cashback||[]),c.cashback])].sort((a,b)=>a-b);return `<select id="cc_cb" onchange="ccPick('cc_cb',this)">${opts(vals,c.cashback)}<option value="__new">+ Add new…</option><option value="__edit">✎ Edit list…</option></select><input autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" name="${privateInputName()}" id="cc_cb_new" type="text" inputmode="decimal" min="0" max="100" step="0.01" placeholder="New cashback %" style="display:none;margin-top:6px">`})() }
+    <label>Desc</label><input autocomplete="off" name="${privateInputName()}" id="cc_desc" value="${esc(c.desc)}">
     <label>Added_Txn</label><select id="cc_added">${opts(['No', 'Yes'], c.added ? 'Yes' : 'No')}</select>`,
     `${id ? B('Delete', 'danger', `ccDel(${id})`) : ''}${id ? B('Copy', 'light', `copyForm('cc',[${id}])`) : ''}${B('Cancel', 'light', 'closeSheet()')}${B('Save', '', `ccSave(${id || 0})`)}`,draftKey);
 }
@@ -1686,7 +1701,7 @@ function ccListForm(kind){
   const used = nm => kind === 'cashback' ? S.cards.filter(c => Number(c.cashback) === Number(nm)).length : S.cards.filter(c => String(c[fld]).toLowerCase() === String(nm).toLowerCase()).length;
   sheet('Edit ' + label + ' list', `<p class="note" style="margin-top:0">Delete the choices you do not use, or add new ones. Entries that already have a deleted choice keep it.</p>
     ${arr.map((n, i) => `<div class="rowline" style="padding:6px 0;border-bottom:1px solid var(--card-line);align-items:center"><span>${esc(kind==='cashback'?n+'%':n)}${used(n) ? ` <small class="m">· used in ${used(n)}</small>` : ''}</span><span style="display:flex;gap:5px">${B('✎ Edit','light',`ccListRename('${kind}',${i})`)}${B('✕ Delete', 'danger', `ccListDel('${kind}',${i})`)}</span></div>`).join('') || '<p class="note">The list is empty.</p>'}
-    <label>Add a choice</label><div style="display:flex;gap:6px"><input id="ccl_new" type="${kind==='cashback'?'number':'text'}" min="0" max="100" step="0.01" placeholder="New ${label}" style="flex:1"><button class="loadbtn" onclick="ccListAdd('${kind}')">Add</button></div>`,
+    <label>Add a choice</label><div style="display:flex;gap:6px"><input autocomplete="off" name="${privateInputName()}" id="ccl_new" type="${kind==='cashback'?'number':'text'}" min="0" max="100" step="0.01" placeholder="New ${label}" style="flex:1"><button class="loadbtn" onclick="ccListAdd('${kind}')">Add</button></div>`,
     B('Done', '', 'ccListDone()'),sheetDraftKey('cc',ui.ccEditId||0));
 }
 function ccListDel(kind, i){
@@ -1765,14 +1780,14 @@ function ccAddTxnForm(){   // ticked entries that are still Added_Txn = No becom
   sheet('Move to Transactions', `
     <p class="note" style="margin-top:0">${one ? 'This entry becomes one entry' : `These <b>${todo.length}</b> entries are merged into <b>one</b> entry`} in Transactions.${skipped ? ` ${skipped} already marked Yes ${skipped === 1 ? 'was' : 'were'} left out.` : ''} They then leave Daily Card Exp: the transaction can be edited in Transactions like any other.</p>
     <div id="ca_ty"><label>Type <span style="color:var(--red)">*</span></label><select id="ca_type" onchange="caType()">${opts(['Expense', 'Income', 'Investment', 'Cashflow'], 'Expense')}</select></div>
-    <label>Date <span style="color:var(--red)">*</span></label><input id="ca_date" type="date" value="${date}">
+    <label>Date <span style="color:var(--red)">*</span></label><input autocomplete="off" name="${privateInputName()}" id="ca_date" type="date" value="${date}">
     <div id="ca_cf" style="display:none"><label>Given or Received <span style="color:var(--red)">*</span></label><select id="ca_cft">${opts(['Given', 'Received'], 'Given')}</select>
       <label>Person <span style="color:var(--red)">*</span></label>${dstPerson('ca_p', '', '— pick a person —')}</div>
-    <div id="ca_tx1"><label>Description <span style="color:var(--red)">*</span></label><input id="ca_desc" value="${esc(desc)}"></div>
-    <label>Amount <span style="color:var(--red)">*</span></label><input id="ca_amt" type="text" inputmode="decimal" step="any" value="${total}">
+    <div id="ca_tx1"><label>Description <span style="color:var(--red)">*</span></label><input autocomplete="off" name="${privateInputName()}" id="ca_desc" value="${esc(desc)}"></div>
+    <label>Amount <span style="color:var(--red)">*</span></label><input autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" name="${privateInputName()}" id="ca_amt" type="text" inputmode="decimal" step="any" value="${total}">
     <div id="ca_tx2"><label>Category <span style="color:var(--red)">*</span></label><select id="ca_cat">${opts(['', ...catNames('Expense').filter(n=>n!==CF_NAME)], '')}</select></div>
     <label>Payment mode</label><select id="ca_pay">${opts(PAY, pay)}</select>
-    <label>Notes</label><input id="ca_notes" value="${esc(notes)}">`,
+    <label>Notes</label><input autocomplete="off" name="${privateInputName()}" id="ca_notes" value="${esc(notes)}">`,
     `${B('Cancel', 'light', 'closeSheet()')}${B('Move', '', `ccAddTxn([${todo.map(c => c.id).join(',')}])`)}`,draftKey);
 }
 function caType(){   // Type = Cashflow: Given / Received + Person instead of Description and Category
@@ -1982,7 +1997,7 @@ document.addEventListener('change',e=>{const el=e.target?.closest?.('[onchange]'
 function lockForgot(){      // the lock cannot be opened without the PIN, so the only way out is to erase this device's data (backups and Google Drive are not touched)
   if (!confirm('Forgot your PIN?\n\nThe only way back in is to erase everything stored on this device and turn the lock off. Your Excel / JSON backups and your Google Drive copy are not touched.\n\nErase this device and continue?')) return;
   if (!confirm('Last check: all data on this device will be deleted.')) return;
-  S=seedState();if(!save(false))return;clearSheetDrafts();purgeLedgerBackups();
+  S=seedState();if(!save(false))return;clearSheetDrafts();purgeLedgerBackups();resetLedgerUi();
   clearTimeout(syncTimer);syncSet({on:false,rt:'',linked:0,base:0,dirty:false,err:'',email:'',gname:''});devTok=null;clearDriveSession();
   try{localStorage.removeItem(AUTH_KEY);}catch(_){}authMem=null;
   ui.salFy=null;ui.tab='home';lockSave(null);padClose();render();gateShow();
@@ -2294,9 +2309,9 @@ function salTreatmentSelect(p,k,kind,label){
 }
 function salExtraRowHtml(p,id,r,kindFor=key=>salDraftTreatment(p,key)){
   const k='custom_'+id, [mid,aid]=salAmountIds(p,k), desc=r?.description||'', kind=r?.kind||'Add', value=r?.annual||0;
-  return `<tr id="${p}_extra_row_${id}" class="sal-custom-row"><td><input id="${p}_desc_${k}" type="text" maxlength="120" placeholder="New component" aria-label="Custom salary description" oninput="salExtraPreview('${p}')" value="${esc(desc)}"></td>
-    <td><input id="${mid}" type="text" inputmode="decimal" aria-label="Custom component monthly amount" placeholder="0" value="${salEditableAmount(value/12,kind==='CTC only')}" ${salMonthlyLockAttrs(kind)} oninput="salTableChange('${p}','${k}','monthly')"></td>
-    <td><input id="${aid}" type="text" inputmode="decimal" aria-label="Custom component annualized amount" placeholder="0" value="${salEditableAmount(value)}" oninput="salTableChange('${p}','${k}','annualized')"></td>
+  return `<tr id="${p}_extra_row_${id}" class="sal-custom-row"><td><input autocomplete="off" name="${privateInputName()}" id="${p}_desc_${k}" type="text" maxlength="120" placeholder="New component" aria-label="Custom salary description" oninput="salExtraPreview('${p}')" value="${esc(desc)}"></td>
+    <td><input autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" name="${privateInputName()}" id="${mid}" type="text" inputmode="decimal" aria-label="Custom component monthly amount" placeholder="0" value="${salEditableAmount(value/12,kind==='CTC only')}" ${salMonthlyLockAttrs(kind)} oninput="salTableChange('${p}','${k}','monthly')"></td>
+    <td><input autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" name="${privateInputName()}" id="${aid}" type="text" inputmode="decimal" aria-label="Custom component annualized amount" placeholder="0" value="${salEditableAmount(value)}" oninput="salTableChange('${p}','${k}','annualized')"></td>
     <td class="sal-treatment-cell"><div class="sal-row-tools">${salTreatmentSelect(p,k,kind,'Custom component')}${salMoveButtons(p,k,desc||'custom component',kindFor)}<button type="button" class="sal-remove-row" title="Remove this component" aria-label="Remove custom salary component" onclick="salRemoveExtraRow('${p}',${id})">×</button></div></td></tr>`;
 }
 function salExtraPreview(p){ if(p==='su')salAnnPreview(p); else salPreview(p); }
@@ -2417,9 +2432,9 @@ function salTableFields(p,c){
   const rowHtml={};
   for(const [k,l] of fixed){
     const [mid,aid]=salAmountIds(p,k),value=c[k]||0,annual=SAL_ANN_ONE[k]?value:value*salFactor(k),monthly=SAL_ANN_ONE[k]?value/12:value,treatment=salKind(c,k);
-    rowHtml[k]=`<tr id="${p}_fixed_${k}" class="sal-fixed-row" ${salDraftIsHidden(p,k)?'hidden':''}><td><input id="${p}_desc_${k}" type="text" maxlength="120" aria-label="${esc(l)} description" title="${esc(l)} · calculation category" value="${esc(labels[k]||l)}"></td>
-      <td><input id="${mid}" type="text" inputmode="decimal" aria-label="${esc(l)} monthly" placeholder="0" value="${salEditableAmount(monthly,treatment==='CTC only')}" ${salMonthlyLockAttrs(treatment)} oninput="salTableChange('${p}','${k}','monthly')"></td>
-      <td><input id="${aid}" type="text" inputmode="decimal" aria-label="${esc(l)} annualized" placeholder="0" value="${salEditableAmount(annual)}" oninput="salTableChange('${p}','${k}','annualized')"></td>
+    rowHtml[k]=`<tr id="${p}_fixed_${k}" class="sal-fixed-row" ${salDraftIsHidden(p,k)?'hidden':''}><td><input autocomplete="off" name="${privateInputName()}" id="${p}_desc_${k}" type="text" maxlength="120" aria-label="${esc(l)} description" title="${esc(l)} · calculation category" value="${esc(labels[k]||l)}"></td>
+      <td><input autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" name="${privateInputName()}" id="${mid}" type="text" inputmode="decimal" aria-label="${esc(l)} monthly" placeholder="0" value="${salEditableAmount(monthly,treatment==='CTC only')}" ${salMonthlyLockAttrs(treatment)} oninput="salTableChange('${p}','${k}','monthly')"></td>
+      <td><input autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" name="${privateInputName()}" id="${aid}" type="text" inputmode="decimal" aria-label="${esc(l)} annualized" placeholder="0" value="${salEditableAmount(annual)}" oninput="salTableChange('${p}','${k}','annualized')"></td>
       <td class="sal-treatment-cell"><div class="sal-row-tools">${salTreatmentSelect(p,k,treatment,l)}${salMoveButtons(p,k,labels[k]||l,kindFor)}<button type="button" class="sal-remove-row" aria-label="Remove ${esc(l)}" title="Remove this component" onclick="salRemoveFixedRow('${p}','${k}')">×</button></div></td></tr>`;
   }
   extras.forEach((r,i)=>{rowHtml[customKeys[i]]=salExtraRowHtml(p,salExtraDrafts[p][i],r,kindFor);});
@@ -2458,7 +2473,7 @@ function salRevForm(revYm){
   const rv = revYm ? (S.salRevs || []).find(v => v.ym === revYm) : null, c = rv || salCurrent() || SAL_BLANK, ed = !!rv;
   sheet(ed ? 'Edit salary revision' : 'Update current salary', `
     <p class="note" style="margin:4px 0 0">Revisions apply from the effective month.${ed ? ' Existing months from that date update; bonuses stay.' : ' Choose whether to apply to one month or onwards.'}</p>
-    <label>Effective from</label><input id="su_ym" type="month" value="${ed ? rv.ym : ymNow()}">
+    <label>Effective from</label><input autocomplete="off" name="${privateInputName()}" id="su_ym" type="month" value="${ed ? rv.ym : ymNow()}">
     ${ed ? '' : '<label>Apply to</label><select id="su_to"><option value="now">From the effective month onwards</option><option value="one">Effective month only (not stored as a revision)</option></select>'}
     ${salAnnFields('su', c)}`,
     `${ed ? `<button class="loadbtn danger" onclick="delSalRev('${rv.ym}')">Delete</button>` : ''}${B('Cancel','light','closeSheet()')}${B(ed ? 'Save changes' : 'Save salary','',`saveSalaryUpdate('${ed ? rv.ym : ''}')`)}`,draftKey);
@@ -2510,7 +2525,7 @@ function salAddForm(){   // add (or fill in) any single month, up to the last co
   const draftKey=sheetDraftKey('sm','new');if(resumeSheetDraft(draftKey))return;
   const last = salSorted().pop(), cap = ymPrev();
   let def = last ? ymNext(last.ym) : cap; if (def > cap) def = cap;
-  sheet('Add a month', `<label>Month</label><input id="sa_ym" type="month" value="${def}" max="${cap}" onchange="salAddPick(this.value)">
+  sheet('Add a month', `<label>Month</label><input autocomplete="off" name="${privateInputName()}" id="sa_ym" type="month" value="${def}" max="${cap}" onchange="salAddPick(this.value)">
     <div id="sa_body"></div>`,
     `${B('Cancel','light','closeSheet()')}${B('Save month','','saveSalAdd()')}`,draftKey);
   salAddPick(def);
@@ -2595,7 +2610,7 @@ let welcomeSeenMem = false;
 function welcomeSeen(){ try { return welcomeSeenMem || localStorage.getItem(WELCOME_KEY) === '1'; } catch(e){ return welcomeSeenMem; } }
 function welcomeDone(){ welcomeSeenMem = true; try { localStorage.setItem(WELCOME_KEY,'1'); } catch(e){} }
 function welcomeContent(){ return `<ul style="text-align:left;line-height:1.65;padding-left:20px"><li>Use <b>+ Add transaction</b> or the floating +.</li><li>Set your profile, categories and optional tabs in Settings.</li><li>Back up with JSON or Google Drive; protect access with App Lock.</li><li>Install from Chrome using its Install app option, when available.</li></ul>`; }
-function welcomeAfterLogin(){ if(!welcomeSeen()) return welcomeReplay(true); if ($('sheet') || syncBusy || hist.closing){ setTimeout(() => { if(authGet() && !authGet().profileDone) welcomeAfterLogin(); },150); return; } if(authGet() && !authGet().profileDone) profileAsk(); }
+function welcomeAfterLogin(){ if(!authGet()||authGet().profileDone||authGet().skipDriveOnboarding)return; if(!welcomeSeen()) return welcomeReplay(true); if ($('sheet') || syncBusy || hist.closing){ setTimeout(() => { if(authGet() && !authGet().profileDone) welcomeAfterLogin(); },150); return; } if(authGet() && !authGet().profileDone) profileAsk(); }
 let welcomeNextTimer = null;
 let guideSetupPending = false, guideSetupObserver = null, guideSetupTimer = null, guideSetupDue = 0;
 function stopGuideSetup(){
@@ -2641,7 +2656,7 @@ function welcomeFinish(read, first){
   const d = $('welcome_overlay'); if (!d) return;
   welcomeDone(); d.remove(); document.body.classList.remove('welcome-open');
   const next = () => {
-    if (!authGet()) return;
+    if (!authGet() || (first&&authGet().skipDriveOnboarding)) return;
     if ($('sheet') || syncBusy || hist.closing){ welcomeNextTimer = setTimeout(next,150); return; }
     welcomeNextTimer = null;
     if (read){ stopGuideSetup(); go('settings'); const guide = $('app_usage_guide'); if(guide){ guide.open = true; guideSetupPending = !authGet().profileDone; watchGuideSetup(); requestAnimationFrame(() => guide.scrollIntoView({block:'start',behavior:'smooth'})); } }
@@ -2671,7 +2686,7 @@ async function logoutDo(){
     closeSheet(); toast('Saving to Drive…'); try { await syncRun(); } catch(e){}
     if (syncCfg().dirty && !confirm('Some recent changes could not be uploaded to Drive (offline?). Log out and clear anyway?')) return;
   }
-  S=seedState();if(!save(false))return;clearSheetDrafts();purgeLedgerBackups();ui.salFy=null;
+  S=seedState();if(!save(false))return;clearSheetDrafts();purgeLedgerBackups();resetLedgerUi();
   clearTimeout(syncTimer); syncSet({on:false,rt:'',linked:0,base:0,dirty:false,err:'',email:'',gname:''});devTok=null;clearDriveSession();
   try{localStorage.removeItem(AUTH_KEY);}catch(_){}authMem=null;
   const captureCleared=await pauseNativeCapture();
@@ -2685,14 +2700,14 @@ function profileAsk(){
   const draftKey=sheetDraftKey('profile');if(resumeSheetDraft(draftKey))return;
   const s = S.settings;
   sheet('Set up your profile', `<p class="note" style="margin-top:0">Change these later in Settings.</p>
-    <div class="field" style="min-width:0;margin-bottom:10px"><label>Name</label><input id="o_name" value="${esc(s.name)}" placeholder="Your name"></div>
-    <div class="toolbar" style="margin:0"><div class="field"><label>Currency symbol</label><input id="o_cur" value="${esc(s.currency || '₹')}"></div>
-    <div class="field"><label>Monthly income target</label><input id="o_tgt" type="text" inputmode="decimal" value="${s.incomeTarget || ''}" placeholder="0"></div></div>`,
+    <div class="field" style="min-width:0;margin-bottom:10px"><label>Name</label><input autocomplete="off" name="${privateInputName()}" id="o_name" value="${esc(s.name)}" placeholder="Your name"></div>
+    <div class="toolbar" style="margin:0"><div class="field"><label>Currency symbol</label><input autocomplete="off" name="${privateInputName()}" id="o_cur" value="${esc(s.currency || '₹')}"></div>
+    <div class="field"><label>Monthly income target</label><input autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" name="${privateInputName()}" id="o_tgt" type="text" inputmode="decimal" value="${s.incomeTarget || ''}" placeholder="0"></div></div>`,
     B('Skip','light','profileDone(false)') + B('Save &amp; continue','','profileDone(true)'),draftKey);
 }
 const TAB_KEYS = ['showSalary', 'showCashflow', 'showCards'];
 const needsTabsAsk = () => !S.settings.tabsAsked && !TAB_KEYS.some(k => k in S.settings);
-function maybeAskTabs(){ if (!authGet() || $('gate') || $('sheet') || $('welcome_overlay') || !needsTabsAsk()) return; tabsAsk(); }
+function maybeAskTabs(){ if (!authGet() || authGet().skipDriveOnboarding || $('gate') || $('sheet') || $('welcome_overlay') || !needsTabsAsk()) return; tabsAsk(); }
 function tabsAsk(){   // shown once, right after signing in (and once for people who were already signed in)
   const draftKey=sheetDraftKey('tabs');if(resumeSheetDraft(draftKey))return;
   const initiallyChecked = k => S.settings[k] !== false;
@@ -2712,19 +2727,36 @@ function profileDone(save_){
   if (save_) S.settings = {...S.settings, name: val('o_name'), currency: val('o_cur') || '₹', incomeTarget: parseFloat($('o_tgt').value) || 0};
   if(save_&&!save())return; authSet({profileDone:1}); closeSheet(); render(); if (save_) toast('Profile saved'); setTimeout(maybeAskTabs, 350);
 }
-function gateGuest(){ authSet({mode: 'guest', profileDone: 0}); gateHide(); render(); welcomeReplay(true); }
+function gateGuest(){ authSet({mode:'guest',profileDone:0,skipDriveOnboarding:false});ui.tab='home';gateHide();render();welcomeReplay(true); }
+function skipExistingDriveSetup(email){
+  const a=authGet();
+  if(!a||a.mode!=='google'||!a.profileDone||!a.skipDriveOnboarding||a.email!==(email||''))authSet({mode:'google',email:email||'',profileDone:1,skipDriveOnboarding:true});
+  welcomeDone();stopGuideSetup();clearTimeout(welcomeNextTimer);welcomeNextTimer=null;
+  const overlay=$('welcome_overlay');if(overlay)overlay.remove();document.body.classList.remove('welcome-open');
+}
 async function gateGoogle(){
   if (!syncReady()) return toast('Google sign-in is not set up in this build yet');
   const b = $('gate_g'); if (b){ b.disabled = true; b.textContent = 'Signing in…'; }
-  try { await syncTurnOn(); } catch(e){ console.error(e); }
+  let result='';
+  try { result=await syncTurnOn({gate:true}); } catch(e){ console.error(e); }
   const c = syncCfg();
-  if (c.on && !c.err && (c.email || c.linked || c.last)){
-    authSet({mode: 'google', email: c.email || '', profileDone: 0});
-    if (c.gname && !S.settings.name){ S.settings.name = c.gname; save(); }
-    gateHide(); render(); welcomeReplay(true);
+  if (c.on && !c.err && (result==='ask'||result==='up'||result==='down'||c.linked)){
+    // A verified pre-existing Drive ledger means returning user, even if the About/email request failed.
+    const returning=result==='ask'||result==='down'||!!c.initialPending;
+    if(returning){
+      skipExistingDriveSetup(c.email);
+      ui.tab='home'; ui.limit=100; ui.climit=100;
+      // No local profile edits, Settings navigation or tab-setup prompts before importing.
+      gateHide(); render();
+      if(c.initialPending)syncConflict('',true);
+    }else{
+      authSet({mode:'google',email:c.email||'',profileDone:0,skipDriveOnboarding:false});ui.tab='home';
+      if(c.gname&&!S.settings.name){ S.settings.name=c.gname; save(); }
+      gateHide(); render(); welcomeReplay(true);
+    }
   } else {
-    syncSet({on: false, rt: '', linked: 0, base: 0, dirty: false, err: '', email: ''}); devTok = null; clearDriveSession();
-    if (b){ b.disabled = false; b.textContent = 'Sign in with Google'; }
+    syncSet({on:false,rt:'',linked:0,base:0,dirty:false,err:'',email:'',gname:''}); devTok=null; clearDriveSession();
+    if(b){b.disabled=false;b.textContent='Sign in with Google';}
   }
 }
 
@@ -2741,9 +2773,9 @@ function vSettings(){
   <div class="grid2 set-cols">
   ${vAccount()}
   <div class="panel"><h3><span>👤</span> User profile</h3>
-    <div class="field" style="min-width:0;margin-bottom:10px"><label for="s_name">Name</label><input id="s_name" value="${esc(s.name)}" placeholder="Your name" onchange="autoProfile()"></div>
-    <div class="toolbar" style="margin:0 0 10px"><div class="field"><label for="s_cur">Currency symbol</label><input id="s_cur" value="${esc(s.currency)}" onchange="autoProfile()"></div>
-    <div class="field"><label for="s_tgt">Monthly income target</label><input id="s_tgt" type="text" inputmode="decimal" value="${s.incomeTarget||''}" placeholder="0" onchange="autoProfile()"></div></div>
+    <div class="field" style="min-width:0;margin-bottom:10px"><label for="s_name">Name</label><input autocomplete="off" name="${privateInputName()}" id="s_name" value="${esc(s.name)}" placeholder="Your name" onchange="autoProfile()"></div>
+    <div class="toolbar" style="margin:0 0 10px"><div class="field"><label for="s_cur">Currency symbol</label><input autocomplete="off" name="${privateInputName()}" id="s_cur" value="${esc(s.currency)}" onchange="autoProfile()"></div>
+    <div class="field"><label for="s_tgt">Monthly income target</label><input autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" name="${privateInputName()}" id="s_tgt" type="text" inputmode="decimal" value="${s.incomeTarget||''}" placeholder="0" onchange="autoProfile()"></div></div>
     <p><button class="loadbtn" onclick="saveProfile()">💾 Save profile</button></p></div>
   <div class="panel"><h3><span>🔍</span> Display size </h3>
     <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
@@ -2804,7 +2836,7 @@ function vGuide(){
   <li>Full Android only: enable Notification capture, grant permission and review alerts. Use Reconnect/diagnostics if needed; Lite and web cannot capture other apps' alerts.</li>
   <li>Budget &amp; Categories: choose Income, Expense, Investment or Expense+Income. Set an expense budget and Repeat monthly (day 1–31; short months use their last day). Due entries await approval.</li></ul>
   <h4>6 · Drive sync</h4>
-  <ul><li>Sign in in Settings. Existing Drive file: choose Import, Continue with App Data, or Later. Export JSON before replacing either copy.</li>
+  <ul><li>Sign in with Google. If an existing Drive ledger is found, choose Import from Google Drive or Later. Returning users skip welcome and setup screens. Later pauses uploads; use Settings → Sync now to import. Only later conflicts on linked devices offer a choice of local or Drive data.</li>
   <li>Offline changes wait locally; Sync now resolves conflicts. Do not rename/delete Finance_Ledger_Sync.json. Turn off keeps both copies.</li>
   <li>Smart reconnect avoids automatic web popups; Automatic may open one; Manual reconnects via Sync now.</li>
   <li>Connection: green/red; ✓ synced, ↑ pending, ↻ syncing, ! failed/paused, – unverified/off. Verify upload receipt.</li></ul>
@@ -2812,10 +2844,10 @@ function vGuide(){
   <ul><li>Export &amp; Import: Excel for editable reports; JSON for complete ledger (including Inbox), not device PIN/theme/sign-in.</li>
   <li>Keep headers; add rows below entries, use real dates and edit numeric Amount. Choose a year directly on Excel Dashboard, or a year and month in Settings for the budget. Only years with transaction entries are offered (current year if empty). Settings category Type: Income, Expense, Investment or Expense+Income. Stale expressions clear. Cashflow Given is negative, Received positive; specify direction and Person only for Cashflow. Clear both when changing Type. Older signs remain importable.</li>
   <li>Salary: edit treatments, Company PF and Other Deduction independently. Salary contains monthly pay, custom components (Annualized and parent Month/Revision), earlier-year totals and stored revisions in one sheet. Use the section links; unhide columns for advanced metadata. Keep row metadata. Formulas are hidden; input cells are editable. Review → Unprotect Sheet (no password) for structural edits. Calculated totals are ignored on import.</li>
-  <li>Excel: choose Type first; Category choices follow Income, Expense, Investment or Expense+Income scope in Settings. Cashflow fills Category automatically on new rows. Description such as Given Ram, Received Ram, Given to Ram or Received from Ram fills direction and person; a name alone still needs direction. If switching a previously categorized row, reselect Cashflow. Red cells flag missing or invalid required fields. Payment and Notes are optional. Import validates data again, including pasted rows. JSON warns about damaged rows. A 1904-date workbook with extra sheets needs a 1900-date-system copy with dates preserved. Review validation, duplicates and balance preview before confirming. A verified local recovery backup is required; restore/download it in Export &amp; Import. Failed/cancelled imports keep the previous checkpoint.</li></ul>
+  <li>Excel: choose Type first; Category choices follow Income, Expense, Investment or Expense+Income scope in Settings. Cashflow fills Category automatically on new rows. Description such as Given Ram, Received Ram, Given to Ram or Received from Ram fills direction and person. Otherwise select a Person from the dropdown or type a new name. To delete a wrong transaction, select Delete in Row action; Keep or blank restores it before import. Never delete entire worksheet rows. If switching a previously categorized row, reselect Cashflow. Red cells flag missing or invalid required fields. Payment and Notes are optional. Import validates data again, including pasted rows. JSON warns about damaged rows. A 1904-date workbook with extra sheets needs a 1900-date-system copy with dates preserved. Review validation, duplicates and balance preview before confirming. A verified local recovery backup is required; restore/download it in Export &amp; Import. Failed/cancelled imports keep the previous checkpoint.</li></ul>
   <h4>8 · Security</h4>
   <ul><li>App lock: PIN, optional Fingerprint or supported Chrome verification (HTTPS); PIN fallback. Modification authorization lasts five minutes.</li>
-  <li>Export external JSON before logout, clearing, reinstalling or switching devices. Logout/clear removes local recovery; Clear everything is irreversible and may replace the Drive copy.</li></ul>
+  <li>Export external JSON before logout, clearing, reinstalling or switching devices. Logout/clear removes local recovery, drafts and filters. Browser-managed autofill is separate; form history is disabled in the app, but already saved suggestions may require clearing your browser's autofill data. Clear everything is irreversible and may replace the Drive copy.</li></ul>
   ${authGet() && !authGet().profileDone ? '<div id="guide_profile_end" aria-hidden="true" style="height:1px;pointer-events:none"></div>' : ''}
   </details>`;
 }
@@ -2963,7 +2995,7 @@ function customLists(){
 }
 function customPickHtml(id, kind, current){
   const L=customLists(), arr=L[kind]||[], vals=[...new Set([...(current && !arr.includes(current)?[current]:[]),...arr])];
-  return `<select id="${id}" data-previous="${esc(current||'')}" onchange="customPick('${id}','${kind}',this)">${opts(['',...vals],current)}<option value="__new">+ Add new…</option><option value="__edit">✎ Edit list…</option></select><input id="${id}_new" placeholder="New ${kind==='payments'?'payment mode':'person'}" style="display:none;margin-top:6px">`;
+  return `<select id="${id}" data-previous="${esc(current||'')}" onchange="customPick('${id}','${kind}',this)">${opts(['',...vals],current)}<option value="__new">+ Add new…</option><option value="__edit">✎ Edit list…</option></select><input autocomplete="off" name="${privateInputName()}" id="${id}_new" placeholder="New ${kind==='payments'?'payment mode':'person'}" style="display:none;margin-top:6px">`;
 }
 const txSnap = () => ({id:ui.txEditId||0, type:$('f_type').value, date:$('f_date').value, description:$('f_desc').value, amount:$('f_amt').value, category:$('f_cat').value, payment:$('f_pay').value, paymentNew:$('f_pay_new')?.value||'', notes:$('f_notes').value, cft:$('f_cft').value, person:$('f_person').value, personNew:$('f_person_new')?.value||''});
 function txRestore(f){
@@ -2996,7 +3028,7 @@ function customListForm(kind, sourceId){
   const used = n => kind==='payments' ? S.transactions.filter(x=>x.payment===n).length : S.lending.filter(x=>x.name.toLowerCase()===n.toLowerCase()).length;
   sheet('Edit '+label+' list', `<p class="note" style="margin-top:0">Add, edit or delete choices. Existing entries keep their saved values if a choice is removed.</p>
     ${arr.map((n,i)=>`<div class="rowline" style="padding:6px 0;border-bottom:1px solid var(--card-line);align-items:center"><span>${esc(n)}${used(n)?` <small class="m">· used in ${used(n)}</small>`:''}</span><span style="display:flex;gap:5px">${B('✎ Edit','light',`customListRename('${kind}',${i})`)}${B('✕ Delete','danger',`customListDel('${kind}',${i})`)}</span></div>`).join('')||'<p class="note">The list is empty.</p>'}
-    <label>Add a choice</label><div style="display:flex;gap:6px"><input id="custom_new" placeholder="New ${label}" style="flex:1"><button class="loadbtn" onclick="customListAdd('${kind}')">Add</button></div>`, B('Done','','customListDone()'),sheetDraftKey('tx',ui.customReturn?.id||ui.txEditId||0));
+    <label>Add a choice</label><div style="display:flex;gap:6px"><input autocomplete="off" name="${privateInputName()}" id="custom_new" placeholder="New ${label}" style="flex:1"><button class="loadbtn" onclick="customListAdd('${kind}')">Add</button></div>`, B('Done','','customListDone()'),sheetDraftKey('tx',ui.customReturn?.id||ui.txEditId||0));
 }
 function customListAdd(kind){
   const v=val('custom_new');if(!v)return toast('Enter a choice first');
@@ -3016,14 +3048,14 @@ function txForm(id, pre){
   const isCf = !!t.cf, amt = isCf ? cfAmt(t) : t.amount;
   sheet(id?'Edit transaction':'Add transaction', `
     <label>Type <span style="color:var(--red)">*</span></label><select id="f_type" required onchange="refreshCats();cfToggle()">${opts(['Income','Expense','Investment','Cashflow'],isCf?'Cashflow':(!id && pre ? pre : t.type))}</select>
-    <label>Date <span style="color:var(--red)">*</span></label><input id="f_date" required type="date" value="${t.date}">
+    <label>Date <span style="color:var(--red)">*</span></label><input autocomplete="off" name="${privateInputName()}" id="f_date" required type="date" value="${t.date}">
     <div id="row_cf"><label>Given or Received <span style="color:var(--red)">*</span></label><select id="f_cft">${opts(['','Given','Received'],t.cf||'')}</select>
       <label>Person <span style="color:var(--red)">*</span></label>${customPickHtml('f_person','people',isCf?t.name:'')}</div>
-    <div id="row_desc"><label>Description <span id="f_desc_required" style="color:var(--red)">*</span></label><input id="f_desc" value="${esc(isCf?'':t.description)}"><small id="f_cf_help" class="note" hidden>Optional: enter “Given Ram”, “Received Ram” or a name. Full phrases also work.</small></div>
-    <label>Amount <span style="color:var(--red)">*</span></label><input id="f_amt" required type="text" inputmode="text" step="any" placeholder="e.g. 120+80" value="${esc(matchedExpression(t.amountExpression,Number(amt)) || amt)}"><small id="f_amt_preview" class="note" style="display:block;font-size:11px;margin-top:3px">Calculation result will appear here.</small>
+    <div id="row_desc"><label>Description <span id="f_desc_required" style="color:var(--red)">*</span></label><input autocomplete="off" name="${privateInputName()}" id="f_desc" value="${esc(isCf?'':t.description)}"><small id="f_cf_help" class="note" hidden>Optional: enter “Given Ram”, “Received Ram” or a name. Full phrases also work.</small></div>
+    <label>Amount <span style="color:var(--red)">*</span></label><input autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" name="${privateInputName()}" id="f_amt" required type="text" inputmode="text" step="any" placeholder="e.g. 120+80" value="${esc(matchedExpression(t.amountExpression,Number(amt)) || amt)}"><small id="f_amt_preview" class="note" style="display:block;font-size:11px;margin-top:3px">Calculation result will appear here.</small>
     <div id="row_cat"><label>Category <span style="color:var(--red)">*</span></label><select id="f_cat" onchange="catPick(this)"></select></div>
     <label>Payment mode</label>${customPickHtml('f_pay','payments',t.payment)}
-    <label>Notes</label><input id="f_notes" value="${esc(t.notes)}"><p id="f_validation" role="alert" hidden style="color:var(--red);font-size:12px;margin:8px 0 0"></p>`,
+    <label>Notes</label><input autocomplete="off" name="${privateInputName()}" id="f_notes" value="${esc(t.notes)}"><p id="f_validation" role="alert" hidden style="color:var(--red);font-size:12px;margin:8px 0 0"></p>`,
     `${id?B('Delete','danger',`delTx(${id})`):''}${id?B('Copy','light',`copyForm('tx',[${id}])`):''}${B('Cancel','light','closeSheet()')}${B('Save','',`saveTx(${id||0})`)}`,draftKey);
   refreshCats(isCf?'':t.category); cfToggle();
   $('f_desc')?.addEventListener?.('input',cfHintApply);
@@ -3083,7 +3115,7 @@ function catPick(el){
 const catListKind=()=>catTxKind(ui.customReturn?.form?.type||$('f_type')?.value);
 function catListForm(){
   const kind=catListKind(),arr=S.categories.filter(c=>catAllows(c,kind)&&c.name!==CF_NAME).sort((a,b)=>a.name.localeCompare(b.name));
-  sheet('Edit Category list', `<p class="note" style="margin-top:0">Both makes a category available for Income and Expense. Existing entries keep their category if it is deleted.</p>${arr.map(c=>`<div class="rowline" style="padding:6px 0;border-bottom:1px solid var(--card-line);align-items:center"><span>${esc(c.name)}${c.kind!==kind?' <small class="m">· '+esc(c.kind)+'</small>':''}</span><span style="display:flex;gap:5px"><button type="button" class="loadbtn light" data-name="${esc(c.name)}" onclick="catQuickManage(this.dataset.name)">✎ Edit</button><button type="button" class="loadbtn danger" data-name="${esc(c.name)}" onclick="catQuickDel(this.dataset.name)">✕ Delete</button></span></div>`).join('')||'<p class="note">The list is empty.</p>'}<label>Add a choice</label><input id="cat_list_new" placeholder="New category"><label>Available for</label><select id="cat_list_kind">${catKindOptions(kind)}</select><div style="margin-top:10px"><button type="button" class="loadbtn" onclick="catQuickAdd()">Add</button></div>`, '<button id="cat_list_done" class="loadbtn" onclick="catListDone()">Done</button>',sheetDraftKey('tx',ui.customReturn?.id||ui.txEditId||0));
+  sheet('Edit Category list', `<p class="note" style="margin-top:0">Both makes a category available for Income and Expense. Existing entries keep their category if it is deleted.</p>${arr.map(c=>`<div class="rowline" style="padding:6px 0;border-bottom:1px solid var(--card-line);align-items:center"><span>${esc(c.name)}${c.kind!==kind?' <small class="m">· '+esc(c.kind)+'</small>':''}</span><span style="display:flex;gap:5px"><button type="button" class="loadbtn light" data-name="${esc(c.name)}" onclick="catQuickManage(this.dataset.name)">✎ Edit</button><button type="button" class="loadbtn danger" data-name="${esc(c.name)}" onclick="catQuickDel(this.dataset.name)">✕ Delete</button></span></div>`).join('')||'<p class="note">The list is empty.</p>'}<label>Add a choice</label><input autocomplete="off" name="${privateInputName()}" id="cat_list_new" placeholder="New category"><label>Available for</label><select id="cat_list_kind">${catKindOptions(kind)}</select><div style="margin-top:10px"><button type="button" class="loadbtn" onclick="catQuickAdd()">Add</button></div>`, '<button id="cat_list_done" class="loadbtn" onclick="catListDone()">Done</button>',sheetDraftKey('tx',ui.customReturn?.id||ui.txEditId||0));
 }
 function catQuickAdd(){
   const n=val('cat_list_new').trim();if(!n)return toast('Enter a category first');
@@ -3102,7 +3134,7 @@ function catQuickAdd(){
 }
 function catQuickManage(name){
   const c=S.categories.find(x=>x.name===name&&catAllows(x,catListKind()));if(!c)return;
-  sheet('Edit category',`<label>Name</label><input id="cat_manage_name" value="${esc(c.name)}"><label>Available for</label><select id="cat_manage_kind">${catKindOptions(c.kind)}</select>`,
+  sheet('Edit category',`<label>Name</label><input autocomplete="off" name="${privateInputName()}" id="cat_manage_name" value="${esc(c.name)}"><label>Available for</label><select id="cat_manage_kind">${catKindOptions(c.kind)}</select>`,
     `<button class="loadbtn danger" data-name="${esc(name)}" onclick="catQuickDel(this.dataset.name)">Delete</button>${B('Back','light','catListForm()')}<button class="loadbtn" data-name="${esc(name)}" onclick="catQuickEdit(this.dataset.name)">Save</button>`,sheetDraftKey('tx',ui.customReturn?.id||ui.txEditId||0));
 }
 function catQuickDel(name){
@@ -3203,9 +3235,9 @@ function catForm(name){
   const draftKey=sheetDraftKey('category',name||'');if(resumeSheetDraft(draftKey))return;
   const c = name ? S.categories.find(x=>x.name===name) : {name:'',kind:'Expense',budget:0};
   sheet(name?'Edit category':'Add category', `
-    <label>Name</label><input id="c_name" value="${esc(c.name)}" ${name?'disabled':''}>
+    <label>Name</label><input autocomplete="off" name="${privateInputName()}" id="c_name" value="${esc(c.name)}" ${name?'disabled':''}>
     <label>Available for</label><select id="c_kind" onchange="$('c_rep').style.display = catAllows({kind:this.value},'Expense') ? '' : 'none'">${catKindOptions(c.kind)}</select>
-    <div id="c_rep" style="${catAllows(c,'Expense') ? '' : 'display:none'}"><label>Monthly budget (expense only)</label><input id="c_bud" type="text" inputmode="decimal" placeholder="0" value="${c.budget||''}"><label style="display:flex;gap:8px;align-items:center;margin-top:12px;text-transform:none;letter-spacing:0;font-size:13px"><input id="c_mon" type="checkbox" onchange="$('c_day_wrap').hidden=!this.checked" style="width:auto;min-height:0" ${c.monthly ? 'checked' : ''}> Repeat every month</label>
+    <div id="c_rep" style="${catAllows(c,'Expense') ? '' : 'display:none'}"><label>Monthly budget (expense only)</label><input autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" name="${privateInputName()}" id="c_bud" type="text" inputmode="decimal" placeholder="0" value="${c.budget||''}"><label style="display:flex;gap:8px;align-items:center;margin-top:12px;text-transform:none;letter-spacing:0;font-size:13px"><input id="c_mon" type="checkbox" onchange="$('c_day_wrap').hidden=!this.checked" style="width:auto;min-height:0" ${c.monthly ? 'checked' : ''}> Repeat every month</label>
       <div id="c_day_wrap" ${c.monthly ? '' : 'hidden'}><label for="c_day">Repeat on day of month</label><select id="c_day">${Array.from({length:31},(_,i)=>`<option value="${i+1}" ${i+1===(c.monthlyDay||1)?'selected':''}>${i+1}</option>`).join('')}</select><p class="note">If the month is shorter, its last day is used.</p></div>
       <p class="note" style="margin:4px 0 0">Each month an entry for this category, at the budget amount above, is added to the Inbox. Approve it there and it moves to Transactions. Needs a budget above 0.</p></div>`,
     `${name?`<button class="loadbtn danger" data-name="${esc(name)}" onclick="delCat(this.dataset.name)">Delete</button>`:''}${B('Cancel','light','closeSheet()')}<button class="loadbtn" data-name="${esc(name||'')}" onclick="saveCat(this.dataset.name)">Save</button>`,draftKey);
@@ -3340,12 +3372,12 @@ function resetAsk(){
   sheet('⚠ Clear everything?', `<div style="background:var(--red-tint);border:1px solid var(--red);border-radius:10px;padding:10px 12px;color:var(--red);font-size:13px;font-weight:700;margin-bottom:10px">This permanently deletes all your data. It cannot be undone.</div>
     <p class="note" style="margin-top:0;color:var(--ink-text);font-size:12px">You will lose ${n} transaction${n === 1 ? '' : 's'}, ${l} cashflow entr${l === 1 ? 'y' : 'ies'}, ${sl} salary month${sl === 1 ? '' : 's'}, plus your categories, budgets and profile.${on ? ' <b class="neg">Google Drive sync is on, so the empty ledger will also replace the backup in your Drive.</b>' : ''}</p>
     <p class="note" style="font-size:13px">Tip: export a backup first.</p>
-    <div class="field" style="min-width:0"><label>Type DELETE to confirm</label><input id="r_conf" autocomplete="off" autocapitalize="characters" placeholder="DELETE"></div>`,
+    <div class="field" style="min-width:0"><label>Type DELETE to confirm</label><input autocomplete="off" name="${privateInputName()}" id="r_conf" autocapitalize="characters" placeholder="DELETE"></div>`,
     B('Cancel','light','closeSheet()') + B('Export backup','light','exportJSON()') + B('Clear everything','danger','resetGo()'));
 }
 function resetGo(){
   if (val('r_conf').toUpperCase() !== 'DELETE') return toast('Type DELETE to confirm');
-  S=seedState();if(!save())return;clearSheetDrafts();purgeLedgerBackups();if(NI())pauseNativeCapture().then(ok=>{if(!ok)toast('Turn off notification access in Android Settings; queue could not be cleared.');});ui.salFy=null;closeSheet();render();toast('All data cleared');
+  S=seedState();if(!save())return;clearSheetDrafts();purgeLedgerBackups();resetLedgerUi('settings');if(NI())pauseNativeCapture().then(ok=>{if(!ok)toast('Turn off notification access in Android Settings; queue could not be cleared.');});ui.salFy=null;closeSheet();render();toast('All data cleared');
 }
 
 
@@ -3491,15 +3523,15 @@ function xChart(o){
     if (kind === 'bar') return `<c:ser><c:idx val="${i}"/><c:order val="${i}"/>${tx}<c:spPr>${fill(s.color)}</c:spPr><c:invertIfNegative val="0"/>${cat}${val}</c:ser>`;
     return `<c:ser><c:idx val="${i}"/><c:order val="${i}"/>${tx}<c:spPr><a:ln w="28575" cap="rnd">${fill(s.color)}${s.dash ? '<a:prstDash val="dash"/>' : ''}<a:round/></a:ln></c:spPr><c:marker><c:symbol val="circle"/><c:size val="5"/><c:spPr>${fill(s.color)}<a:ln><a:noFill/></a:ln></c:spPr></c:marker>${cat}${val}<c:smooth val="0"/></c:ser>`;
   };
-  const bars = o.bars || [], lines = o.lines || [];
+  const bars = o.bars || [], lines = o.lines || [], horizontal = o.horizontal === true && !lines.length;
   const txPr = (sz, rot) => `<c:txPr><a:bodyPr${rot ? ` rot="${rot}" vert="horz"` : ''}/><a:lstStyle/><a:p><a:pPr><a:defRPr sz="${sz}">${fill(XC.cool)}</a:defRPr></a:pPr><a:endParaRPr lang="en-US"/></a:p></c:txPr>`;
   const ln = c => `<c:spPr><a:ln w="9525">${fill(c)}</a:ln></c:spPr>`;
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><c:roundedCorners val="0"/><c:chart>`
     + `<c:title><c:tx><c:rich><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:defRPr sz="1100" b="1"/></a:pPr><a:r><a:rPr lang="en-US" sz="1100" b="1">${fill(XC.ink)}</a:rPr><a:t>${xEsc(o.title)}</a:t></a:r></a:p></c:rich></c:tx><c:overlay val="0"/></c:title><c:autoTitleDeleted val="0"/><c:plotArea><c:layout/>`
-    + (bars.length ? `<c:barChart><c:barDir val="col"/><c:grouping val="clustered"/><c:varyColors val="0"/>${bars.map((s,i) => ser(s,i,'bar')).join('')}<c:gapWidth val="60"/><c:axId val="111111"/><c:axId val="222222"/></c:barChart>` : '')
+    + (bars.length ? `<c:barChart><c:barDir val="${horizontal?'bar':'col'}"/><c:grouping val="clustered"/><c:varyColors val="0"/>${bars.map((s,i) => ser(s,i,'bar')).join('')}<c:gapWidth val="60"/><c:axId val="111111"/><c:axId val="222222"/></c:barChart>` : '')
     + (lines.length ? `<c:lineChart><c:grouping val="standard"/><c:varyColors val="0"/>${lines.map((s,i) => ser(s, bars.length+i, 'line')).join('')}<c:marker val="1"/><c:axId val="111111"/><c:axId val="333333"/></c:lineChart>` : '')
-    + `<c:catAx><c:axId val="111111"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="0"/><c:axPos val="b"/><c:numFmt formatCode="General" sourceLinked="0"/><c:majorTickMark val="none"/><c:minorTickMark val="none"/><c:tickLblPos val="low"/>${ln('D8D1BE')}${txPr(800, o.rot)}<c:crossAx val="222222"/><c:crosses val="autoZero"/><c:auto val="1"/><c:lblAlgn val="ctr"/><c:lblOffset val="100"/><c:noMultiLvlLbl val="0"/></c:catAx>`
-    + `<c:valAx><c:axId val="222222"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="0"/><c:axPos val="l"/><c:majorGridlines>${ln('F0EBDD')}</c:majorGridlines><c:numFmt formatCode="${xEsc('"' + (S.settings.currency || '₹') + '"#,##0,"k"')}" sourceLinked="0"/><c:majorTickMark val="none"/><c:minorTickMark val="none"/><c:tickLblPos val="nextTo"/><c:spPr><a:ln><a:noFill/></a:ln></c:spPr>${txPr(800)}<c:crossAx val="111111"/><c:crosses val="autoZero"/><c:crossBetween val="between"/></c:valAx>`
+    + `<c:catAx><c:axId val="111111"/><c:scaling><c:orientation val="${horizontal?'maxMin':'minMax'}"/></c:scaling><c:delete val="0"/><c:axPos val="${horizontal?'l':'b'}"/><c:numFmt formatCode="General" sourceLinked="0"/><c:majorTickMark val="none"/><c:minorTickMark val="none"/><c:tickLblPos val="low"/>${ln('D8D1BE')}${txPr(800, o.rot)}<c:crossAx val="222222"/><c:crosses val="autoZero"/><c:auto val="1"/><c:lblAlgn val="ctr"/><c:lblOffset val="100"/><c:noMultiLvlLbl val="0"/></c:catAx>`
+    + `<c:valAx><c:axId val="222222"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="0"/><c:axPos val="${horizontal?'b':'l'}"/><c:majorGridlines>${ln('F0EBDD')}</c:majorGridlines><c:numFmt formatCode="${xEsc('"' + (S.settings.currency || '₹') + '"#,##0,"k"')}" sourceLinked="0"/><c:majorTickMark val="none"/><c:minorTickMark val="none"/><c:tickLblPos val="nextTo"/><c:spPr><a:ln><a:noFill/></a:ln></c:spPr>${txPr(800)}<c:crossAx val="111111"/><c:crosses val="${horizontal?'max':'autoZero'}"/><c:crossBetween val="between"/></c:valAx>`
     + (lines.length ? `<c:valAx><c:axId val="333333"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="0"/><c:axPos val="r"/><c:majorGridlines><c:spPr><a:ln><a:noFill/></a:ln></c:spPr></c:majorGridlines><c:numFmt formatCode="${xEsc('\"' + (S.settings.currency || '₹') + '\"#,##0,\"k\"')}" sourceLinked="0"/><c:majorTickMark val="none"/><c:minorTickMark val="none"/><c:tickLblPos val="nextTo"/><c:spPr><a:ln><a:noFill/></a:ln></c:spPr>${txPr(800)}<c:crossAx val="111111"/><c:crosses val="max"/><c:crossBetween val="between"/></c:valAx>` : '')
     + `</c:plotArea><c:legend><c:legendPos val="b"/><c:overlay val="0"/>${txPr(900)}</c:legend><c:plotVisOnly val="1"/><c:dispBlanksAs val="gap"/></c:chart>`
     + `<c:spPr>${fill('FFFFFF')}<a:ln w="9525">${fill(XC.line)}</a:ln></c:spPr></c:chartSpace>`;
@@ -3588,7 +3620,8 @@ const posNeg = n => n >= 0 ? XC.green : XC.red;
 
 /* ============ Excel backup: every data table is editable + restorable, everything else is live formulas ============ */
 const XR = 20000;   // formulas look at rows 7..XR of Transactions / Cashflow, so rows you add in Excel are counted
-const TR = c => `Transactions!$${c}$7:$${c}$${XR}`;
+const TR = c => { const col=c==='B'?'V':c; return `Transactions!$${col}$7:$${col}$${XR}`; }; // V is the active date (blank for Delete)
+const xKept = () => `${TR('U')},"<>Delete"`;
 const yRange = y => `${TR('B')},">="&DATE(${y},1,1),${TR('B')},"<"&DATE(${y}+1,1,1)`;
 // Year choices follow real transaction dates (including dates added in Excel) rather than a fixed calendar range.
 const xYearList=()=>years().slice().sort((a,b)=>a-b);
@@ -3605,23 +3638,23 @@ function xYearValidation(sh, col, ref){
 }
 
 const xExact=(range,cell)=>`--EXACT(${range},${cell})`;
-const xExpenseByCategory=(cat,lo,hi)=>`SUMPRODUCT(${xExact(TR('D'),cat)},--(${TR('E')}="Expense"),--(${TR('B')}>=${lo}),--(${TR('B')}<${hi}),${TR('H')})`;
+const xExpenseByCategory=(cat,lo,hi)=>`SUMPRODUCT(${xExact(TR('D'),cat)},--(${TR('E')}="Expense"),--(${TR('U')}<>"Delete"),--(${TR('B')}>=${lo}),--(${TR('B')}<${hi}),${TR('H')})`;
 // Use plain, equal-sized SUMPRODUCT arguments. A nested ABS/IFERROR over the
 // whole Amount column can be evaluated as a scalar in Excel, causing #VALUE!.
 // Split positive and negative sums so either entered sign is accepted; direction is authoritative.
 const xPersonSum=(direction,person)=>{
-  const amount=TR('H'), match=`${xExact(TR('J'),person)},--(${TR('E')}="Cashflow"),--(${TR('I')}="${direction}")`;
+  const amount=TR('H'), match=`${xExact(TR('J'),person)},--(${TR('E')}="Cashflow"),--(${TR('U')}<>"Delete"),--(${TR('I')}="${direction}")`;
   return `(SUMPRODUCT(${match},--(${amount}>=0),${amount})-SUMPRODUCT(${match},--(${amount}<0),${amount}))`;
 };
 const xMonthNo = cell => `MATCH(${cell},{${MONTHS.map(m => '"' + m + '"').join(',')}},0)`;   // month name in a cell -> 1..12
 const mRange = (y, m) => `${TR('B')},">="&DATE(${y},${m},1),${TR('B')},"<"&DATE(${y},${m}+1,1)`;
 // Excel cashflow inputs use money-in positive / money-out negative. Direction is authoritative.
 const xCashflowSum = (direction, rng='') => {
-  const a=TR('H'), criteria=`${TR('E')},"Cashflow",${TR('I')},"${direction}"${rng?','+rng:''}`;
+  const a=TR('H'), criteria=`${TR('E')},"Cashflow",${TR('I')},"${direction}",${xKept()}${rng?','+rng:''}`;
   return `(SUMIFS(${a},${criteria},${a},">=0")-SUMIFS(${a},${criteria},${a},"<0"))`;
 };
-const sumType = (type, rng) => type==='Cashflow'?`(${xCashflowSum('Given',rng)}-${xCashflowSum('Received',rng)})`:`SUMIFS(${TR('H')},${TR('E')},"${type}",${rng})`;
-const sumAll = type => type==='Cashflow'?`(${xCashflowSum('Given')}-${xCashflowSum('Received')})`:`SUMIFS(${TR('H')},${TR('E')},"${type}")`;
+const sumType = (type, rng) => type==='Cashflow'?`(${xCashflowSum('Given',rng)}-${xCashflowSum('Received',rng)})`:`SUMIFS(${TR('H')},${TR('E')},"${type}",${xKept()},${rng})`;
+const sumAll = type => type==='Cashflow'?`(${xCashflowSum('Given')}-${xCashflowSum('Received')})`:`SUMIFS(${TR('H')},${TR('E')},"${type}",${xKept()})`;
 const xCashflowAmount = t => t.cf==='Received'?Math.abs(t.amount):-Math.abs(t.amount);
 const xCashflowFormat = direction => {
   const sym=(S.settings.currency||'₹').replace(/"/g,'""'), prefix=(direction==='Received'?'+':'−')+sym;
@@ -3629,6 +3662,7 @@ const xCashflowFormat = direction => {
 };
 const SET_CAT_FIRST = 18;   // first category row on the Settings sheet
 const xCatList = () => S.categories.slice().sort((a,b) => a.name<b.name?-1:a.name>b.name?1:0);
+const X_TX_DELETE_V1='Transaction row action v1', X_CF_DESC_V2='Cashflow description inference v2';
 const X_CAT_SPARE = 500, X_CATEGORY_V1 = 'Category eligibility v1', X_CATEGORY_V2 = 'Category eligibility v2', X_CATEGORY_V3 = 'Category eligibility v3', X_TX_REQUIRED_V1 = 'Transaction required fields v1', X_CF_DESC_V1='Cashflow description inference v1';
 const xDescriptionKey = t => JSON.stringify([t.date,t.type,String(t.category??'').trim(),Number(t.amount),String(t.payment??'').trim(),String(t.notes??'').trim()]);
 const xCatLast = () => SET_CAT_FIRST + xCatList().length + X_CAT_SPARE - 1;
@@ -3747,7 +3781,7 @@ function xDash(sb){
     bars:[ser(3,'Income',mFirst,mLast,XCH.income,months.map(m=>m.income)), ser(4,'Expense',mFirst,mLast,XCH.expense,months.map(m=>m.expense)), ser(5,'Investment',mFirst,mLast,XCH.inv,months.map(m=>m.inv))],
     lines:[ser(7,'Balance',mFirst,mLast,XCH.net,months.map(m=>m.net),1)]}});
   if (cats.length){ const top = cats.slice(0, 12), last = cFirst + top.length - 1;
-    sh.charts.push({c1:1, r1:37, c2:9, r2:56, spec:{title:'Top Categories  ·  expenses (selected year)', catRef: rng(2, cFirst, last), cats: top.map(c=>c[0]), rot:'-2700000',
+    sh.charts.push({c1:1, r1:37, c2:9, r2:56, spec:{title:'Top Categories  ·  expenses (selected year)', catRef: rng(2, cFirst, last), cats: top.map(c=>c[0]), horizontal:true,
       bars:[{name:'Amount', nameRef:`Dashboard!$C$${cHead}`, ref: rng(3, cFirst, last), color:XCH.expense, vals: top.map(c=>c[1])}]}}); }
   const yser = (c, head, color, vals, dash) => ({name: head, nameRef:`Dashboard!$${colName(c)}$${yHead}`, ref: rng(c, yFirst, yLast), color, vals, dash});
   sh.charts.push({c1:1, r1:57, c2:9, r2:76, spec:{title:'Annual Income vs Expenses + Balance Trend', catRef: rng(2, yFirst, yLast), cats: chartYears.map(String),
@@ -3766,7 +3800,7 @@ function xCfDescPerson(r){
   // Full prefixes take priority. Extract from raw text when possible to preserve spaces and case within a person's name.
   const clean=v=>`IF(OR(LEFT(${v},1)=" ",RIGHT(${v},1)=" "),TRIM(${v}),${v})`;
   const prefixes=[['Given to ',9],['Received from ',14],['Given ',6],['Received ',9]];
-  let result=clean(raw);
+  let result='""';
   for(let i=prefixes.length-1;i>=0;i--){
     const [prefix,n]=prefixes[i];
     result=`IF(LEFT(${raw},${n})="${prefix}",${clean(`MID(${raw},${n+1},32767)`)},IF(LEFT(${t},${n})="${prefix}",MID(${t},${n+1},32767),${result}))`;
@@ -3776,16 +3810,16 @@ function xCfDescPerson(r){
 function xTx(sb, template=false){
   const sh = new XSheet('Transactions', sb, XC.brass), list = S.transactions.slice().sort((a,b) => a.date.localeCompare(b.date) || a.id - b.id), A = agg(list), F = inr(), cs = S.settings.currency || '₹';
   sh.width(1,1,2.5); sh.width(2,2,14); sh.width(3,3,36); sh.width(4,4,16); sh.width(5,5,13); sh.width(6,6,14); sh.width(7,7,28); sh.width(8,8,21); sh.width(9,9,15);
-  xHead(sh, 'All Transactions', `${list.length} entries · Choose Type first. Red cells need attention. Cashflow fills Category; Description (e.g. Given Ram or Received Ram) fills direction and Person. Fill missing fields.`, 10);
+  xHead(sh, 'All Transactions', `${list.length} entries · Choose Type first. Red cells need attention. Cashflow: select Person or use Given/Received shortcuts.`, 10);
   xCard(sh, 3, 2,3, XC.blue,   'Income',     {f:sumAll('Income'), v:A.income}, F, XC.text);
   xCard(sh, 3, 4,5, XC.red,    'Expense',    {f:sumAll('Expense'), v:A.expense}, F, XC.text);
   xCard(sh, 3, 6,7, XC.purple, 'Investment', {f:sumAll('Investment'), v:A.inv}, F, XC.text);
   xCard(sh, 3, 8,8, XC.green,  'Balance',    {f:'B4-D4-F4-I4', v:A.net}, F, posNeg(A.net));
   xCard(sh, 3, 9,9, XC.brass,  'Cashflow',   {f:sumAll('Cashflow'), v:A.cash}, F, XC.text);
-  sh.width(10,10,20); sh.width(11,11,28);
+  sh.width(10,10,20); sh.width(11,11,28); sh.width(21,21,16);
   xCard(sh, 3, 10,10, XC.teal, 'Transactions', {f:`COUNT(${TR('B')})`, v:list.length}, '0', XC.text);
   sh.rowH[5] = 6;
-  ['Date','Description','Category','Type','Payment','Notes','Amount','Cashflow','Person','Calculation expression'].forEach((h, i) => sh.put(6, 2+i, h, xTH(i === 6 ? 'right' : i === 3 || i === 7 ? 'center' : 'left'))); sh.rowH[6] = 22;
+  ['Date','Description','Category','Type','Payment','Notes','Amount','Cashflow','Person','Calculation expression'].forEach((h, i) => sh.put(6, 2+i, h, xTH(i === 6 ? 'right' : i === 3 || i === 7 ? 'center' : 'left'))); sh.put(6,21,'Row action',xTH('center')); sh.rowH[6] = 22;
   list.forEach((t, i) => { const r = 7 + i;
     sh.put(r,2,xDate(t.date),xTD({mono:1,nf:'dd-mmm-yyyy',b:1,h:'left'})); sh.put(r,3,t.description,xTD()); sh.put(r,4,t.type==='Cashflow'?{f:`IF($E${r}="Cashflow","Cashflow","")`,v:CF_NAME}:t.category,xTD()); sh.put(r,5,t.type,pill(t.type));
     sh.put(r,6,t.payment,xTD({color:XC.cool})); sh.put(r,7,t.notes,xTD({color:XC.cool})); sh.put(r,8,t.type==='Cashflow'?xCashflowAmount(t):t.amount,xAmtStyle(t));
@@ -3794,19 +3828,23 @@ function xTx(sb, template=false){
   sh.put(6, 12, 'Person_Order', xTH('left')); sh.hidden.add(12); sh.width(12, 12, 12);
   { const seenP = new Set(); let nP = 0;
     for (let r = 7; r <= XR; r++){ const t = list[r - 7]; let v = ''; if (t && t.cf && t.name){ const k = String(t.name); if (!seenP.has(k)){ seenP.add(k); v = ++nP; } }
-      sh.put(r, 12, {f:`IF(OR($E${r}<>"Cashflow",$J${r}=""),"",IF(SUMPRODUCT(--($E$7:$E${r}="Cashflow"),${xExact(`$J$7:$J${r}`,`$J${r}`)})=1,MAX($L$6:$L${r-1})+1,""))`, v}, xTD({mono:1,h:'right'})); } }
-  if (template){
-    // __define-ocg__: keep the template note separate from the KPI-card merges on row 3.
-    sh.put(5,2,'Template note: delete or replace these 5 sample rows before importing.',{font:{sz:9,b:1,color:XC.brassDark},fill:XC.brassTint,wrap:true,v:'center',indent:1});
-    sh.merge(5,2,5,10);
-    sh.rowH[5] = 20;
-  }
+      sh.put(r, 12, {f:`IF(OR($U${r}="Delete",$E${r}<>"Cashflow",$J${r}=""),"",IF(SUMPRODUCT(--($U$7:$U${r}<>"Delete"),--($E$7:$E${r}="Cashflow"),${xExact(`$J$7:$J${r}`,`$J${r}`)})=1,MAX($L$6:$L${r-1})+1,""))`, v}, xTD({mono:1,h:'right'})); } }
+  // Visible, reversible deletion instructions; never remove whole rows containing hidden metadata.
+  sh.put(5,2,template?'Sample rows: select Delete in Row action or replace their inputs before importing.':'Wrong entry? Set Row action to Delete. Choose Keep or clear the action to restore before importing.',{font:{sz:9,b:1,color:XC.brassDark},fill:XC.brassTint,wrap:true,v:'center',indent:1});
+  sh.merge(5,2,5,10); sh.rowH[5]=20;
   const varOcgDataRows = list.length;
   for (let r = 7 + varOcgDataRows; r <= XR; r++){   // __define-ocg__: leave the 5 template sample rows intact; format only the rows after them
     sh.put(r,2,'',xTD({mono:1,nf:'dd-mmm-yyyy',b:1,h:'left'})); sh.put(r,3,'',xTD()); sh.put(r,4,{f:`IF($E${r}="Cashflow","Cashflow","")`,v:''},xTD()); sh.put(r,5,'',xTD({b:1,h:'center',sz:9}));
     sh.put(r,6,'',xTD({color:XC.cool})); sh.put(r,7,'',xTD({color:XC.cool})); sh.put(r,8,'',xTD({mono:1,b:1,h:'right',nf:inr(cs)})); sh.put(r,9,{f:xCfDescDirection(r),v:''},xTD({b:1,h:'center',sz:9})); sh.put(r,10,{f:xCfDescPerson(r),v:''},xTD({b:1})); sh.put(r,11,'',xTD()); }
   const end = XR, nw = 7 + varOcgDataRows;
-  sh.allowEdit(7,XR,2,11);
+  sh.allowEdit(7,XR,2,11); sh.allowEdit(7,XR,21,21);
+  // Soft delete keeps hidden metadata and formulas intact; changing back to Keep (or blank) restores a row.
+  sh.hidden.add(22); sh.put(1,22,X_TX_DELETE_V1,xTD()); sh.put(6,22,'Active date',xTH());
+  for(let r=7;r<=XR;r++){
+    sh.put(r,21,'',xTD({h:'center'}));
+    sh.put(r,22,{f:`IF(OR($U${r}="Delete",$B${r}=""),"",$B${r})`,v:list[r-7]?xDate(list[r-7].date):''},xTD({nf:'dd-mmm-yyyy'}));
+  }
+  sh.valid.push({ref:`U7:U${XR}`,list:'Keep,Delete',error:'Choose Keep or Delete; blank also keeps the row.'});
   sh.cfs.push({ref:`E7:E${end}`, dxf:xDxf({color:XC.green,fill:XC.greenTint,b:1}), formula:`$E7="Income"`}, {ref:`E7:E${end}`, dxf:xDxf({color:XC.red,fill:XC.redTint,b:1}), formula:`$E7="Expense"`},
     {ref:`E7:E${end}`, dxf:xDxf({color:XC.purple,fill:XC.purpleTint,b:1}), formula:`$E7="Investment"`}, {ref:`E7:E${end}`, dxf:xDxf({color:XC.brassDark,fill:XC.brassTint,b:1}), formula:`$E7="Cashflow"`},
     {ref:`H7:H${end}`, dxf:xDxf({color:XC.green,b:1,nf:xSignedFormat('+')}), formula:'AND(ISNUMBER($H7),OR(AND($E7="Income",$H7>=0),AND($E7="Expense",$H7<0)))'},
@@ -3815,7 +3853,7 @@ function xTx(sb, template=false){
     {ref:`H7:H${end}`, dxf:xDxf({color:XC.green,b:1,nf:xCashflowFormat('Received')}), formula:`AND($E7="Cashflow",$I7="Received")`},
     {ref:`H7:H${end}`, dxf:xDxf({color:XC.brassDark,b:1,nf:xSignedFormat('▸')}), formula:'$E7="Investment"'},
     {ref:`H7:H${end}`, dxf:xDxf({color:XC.text,b:1,nf:inr()}), formula:'OR($E7="",AND($E7="Cashflow",$I7<>"Given",$I7<>"Received"))'});
-  sh.filter = `B6:K${end}`; sh.freeze = 6; sh.scrollTo = Math.max(7, nw - 22); sh.active = `B${nw}`;   // opens on the newest rows, cursor on the first empty row
+  sh.filter = `B6:U${end}`; sh.freeze = 6; sh.scrollTo = Math.max(7, nw - 22); sh.active = `B${nw}`;   // opens on the newest rows, cursor on the first empty row
   const pays = [...new Set([...PAY.filter(Boolean), ...S.transactions.map(t => t.payment).filter(Boolean)])].filter(p => !p.includes(','));
   const validDate='IFERROR(AND(ISNUMBER($B7),$B7=INT($B7),$B7>=DATE(1900,1,1),$B7<=DATE(9999,12,31),$B7<>60),FALSE)';
   const validType='OR($E7="Income",$E7="Expense",$E7="Investment",$E7="Cashflow")';
@@ -3832,10 +3870,14 @@ function xTx(sb, template=false){
   const descDir=xCfDescDirection(7),descPerson=xCfDescPerson(7);
   sh.cfs.unshift({ref:`I7:I${end}`,dxf:requiredDxf,formula:`AND($E7="Cashflow",${descDir}<>"",$I7<>"",$I7<>${descDir})`},
     {ref:`J7:J${end}`,dxf:requiredDxf,formula:`AND($E7="Cashflow",${descDir}<>"",${descPerson}<>"",$J7<>"",LOWER($J7&"")<>LOWER(${descPerson}))`});
-  // Dependent list: a non-Cashflow row only has a blank choice. Stop validation blocks ordinary invalid typing.
+  // Dependent lists: a non-Cashflow row only has a blank choice. Person allows a warning override for new names; import blocks invalid non-Cashflow values.
   sh.hidden.add(13);sh.put(2,13,'Given',xTD());sh.put(3,13,'Received',xTD());sh.put(4,13,'',xTD());
+  const existingPeople=[...new Set(list.filter(t=>t.type==='Cashflow'&&t.name).map(t=>t.name))].sort((a,b)=>a.localeCompare(b,undefined,{sensitivity:'base',numeric:true}));
   sh.valid.push({ref:`I7:I${XR}`,f:'INDIRECT(IF($E7="Cashflow","$M$2:$M$3","$M$4:$M$4"))',strict:true,error:'Choose Cashflow in Type before selecting Given or Received.'},
-    {ref:`J7:J${XR}`,type:'custom',f:`OR(AND($E7<>"Cashflow",$J7=""),AND($E7="Cashflow",${validPerson}))`,strict:true,error:'Enter a person for Cashflow; leave Person blank for other types.'});
+    {ref:`J7:J${XR}`,f:`INDIRECT(IF($E7="Cashflow","$W$2:$W$${Math.max(2,existingPeople.length+1)}","$M$4:$M$4"))`,warn:'Select an existing person, or type a new name and confirm. Leave Person blank for other types.'});
+  sh.hidden.add(23); sh.put(1,23,'Existing people (A–Z)',xTH());
+  existingPeople.forEach((name,i)=>sh.put(i+2,23,name,xTD()));
+  if(!existingPeople.length)sh.put(2,23,'',xTD());
   sh.cfs.push({ref:`I7:J${end}`,dxf:xDxf({fill:XC.line,color:XC.muted}),formula:'AND($E7<>"Cashflow",I7="")'},
     {ref:`I7:J${end}`,dxf:xDxf({fill:XC.redTint,color:XC.red,b:1}),formula:'AND($E7<>"Cashflow",I7<>"")'});
   sh.cfs.push({ref:`I7:I${end}`, dxf:xDxf({color:XC.red,fill:XC.redTint,b:1}), formula:`AND($E7="Cashflow",$I7="Given")`}, {ref:`I7:I${end}`, dxf:xDxf({color:XC.green,fill:XC.greenTint,b:1}), formula:`AND($E7="Cashflow",$I7="Received")`});
@@ -3858,10 +3900,13 @@ function xTx(sb, template=false){
   const originalPairs=new Map(list.filter(t=>t.type!=='Cashflow'&&t.category).map(t=>[xCategoryPair(t.type,t.category),t]));
   [...originalPairs.values()].forEach((t,i)=>{sh.put(i+2,16,t.type,xTD());sh.put(i+2,17,t.category,xTD());});
   // Preserve unchanged historical blank descriptions without making new blank rows valid.
-  sh.hidden.add(18);sh.put(1,18,X_TX_REQUIRED_V1,xTD());sh.hidden.add(20);sh.put(1,20,X_CF_DESC_V1,xTD());
+  sh.hidden.add(18);sh.put(1,18,X_TX_REQUIRED_V1,xTD());sh.hidden.add(20);sh.put(1,20,X_CF_DESC_V2,xTD());
   const historicalBlank=list.filter(t=>t.type!=='Cashflow'&&!String(t.description??'').trim());
   historicalBlank.forEach((t,i)=>sh.put(i+2,18,xDescriptionKey(t),xTD()));
   sh.valid.push({ref:`F7:F${XR}`, list:pays.join(','),quiet:true});
+  // Deleted rows are visibly muted and no longer flag missing/conflicting inputs.
+  sh.cfs=sh.cfs.map(c=>({...c,formula:`AND($U7<>"Delete",${c.formula})`}));
+  sh.cfs.unshift({ref:`B7:K${end} U7:U${end}`,dxf:xDxf({fill:XC.line,color:XC.muted}),formula:'$U7="Delete"'});
   return sh;
 }
 
@@ -3999,9 +4044,9 @@ function xSet(sb){
   xHead(sh, 'Settings', `Profile · budget & categories · exported ${niceDate(today())}`, 10);
   xH3(sh, 4, 2, 10, 'How to use this workbook');
   [ 'Edit input cells, save, then Settings → Import from Excel. Review validation and balance preview. Export JSON for a complete backup.',
-    'Transactions: choose Type first; Category follows the Income, Expense, Investment or Expense+Income scope in Settings. Cashflow Category fills automatically; Description can fill Given/Received and Person. Clear direction and Person if changing Type. Red cells need review. Historical categories are retained.',
+    'Transactions: choose Type first; Category follows the Income, Expense, Investment or Expense+Income scope in Settings. Cashflow Category fills automatically; Use the Person dropdown or type a new name. Given Ram / Received Ram fills direction and Person. Choose Delete in Row action to exclude a row; Keep or blank restores it.',
     'Salary: all inputs are in Salary. Use the section links for custom components, earlier-year totals and revisions. Unhide technical columns only when needed; keep headers and metadata.',
-    'Formulas are hidden by default; calculated cells recalculate. Input cells and prepared empty rows are editable. Review → Unprotect Sheet enables structural edits (no password).',
+    'Formulas are hidden by default; calculated cells recalculate. Input cells and prepared empty rows are editable. Do not delete whole Transactions worksheet rows: use Row action to preserve metadata. Review → Unprotect Sheet enables structural edits elsewhere (no password).',
     'Choose Year on Dashboard for its reports, or Year and Month in Settings for the budget. Lists follow transaction dates; reporting selections and calculated totals are not imported.' ]
     .forEach((t,i)=>{sh.put(5+i,2,t,{font:{sz:10,color:XC.text},wrap:true,v:'center',indent:1});sh.merge(5+i,2,5+i,10);sh.rowH[5+i]=34;});
   xH3(sh, 11, 2, 4, 'Profile');
@@ -4192,8 +4237,8 @@ function driveSetup(){
   const draftKey=sheetDraftKey('driveSetup');if(resumeSheetDraft(draftKey))return;
   const c = driveCfg();
   sheet('Google Drive setup', `<p class="note" style="margin-top:0">Only needed for one-click upload from a web browser. The Android app and phone browsers can use the share sheet instead, and you can always upload by hand.</p>
-    <label>OAuth Client ID (Web application)</label><input id="gd_id" type="text" placeholder="1234567890-abc.apps.googleusercontent.com" value="${esc(c.clientId || '')}">
-    <label>Drive folder (created if missing, blank = My Drive)</label><input id="gd_folder" type="text" value="${esc(c.folder === undefined ? 'Finance Ledger' : c.folder)}">
+    <label>OAuth Client ID (Web application)</label><input autocomplete="off" name="${privateInputName()}" id="gd_id" type="text" placeholder="1234567890-abc.apps.googleusercontent.com" value="${esc(c.clientId || '')}">
+    <label>Drive folder (created if missing, blank = My Drive)</label><input autocomplete="off" name="${privateInputName()}" id="gd_folder" type="text" value="${esc(c.folder === undefined ? 'Finance Ledger' : c.folder)}">
     <label>Each export</label><select id="gd_mode"><option value="overwrite" ${c.mode !== 'new' ? 'selected' : ''}>Updates one file (Finance_Ledger.xlsx)</option><option value="new" ${c.mode === 'new' ? 'selected' : ''}>Creates a new dated file</option></select>
     <p class="note">Getting a Client ID: Google Cloud Console → new project → enable <b>Google Drive API</b> → OAuth consent screen → Credentials → <b>Create OAuth client ID → Web application</b> → add <b>${esc(location.origin || 'this page address')}</b> under Authorised JavaScript origins. It works only from a hosted https address, not from a file opened on the device. The app can only see files it created itself.</p>`,
     B('Cancel','light','closeSheet()') + B('Save','','saveDriveSetup()'),draftKey);
@@ -4219,7 +4264,7 @@ const GOOGLE = {webClientId:'524346456639-p8cljoc9kv8t2p69n19jpm2mu4onvnil.apps.
 const SYNC_SCOPE = 'https://www.googleapis.com/auth/drive.file';   // the only Drive scope Google allows for the Android code sign-in; the web popup uses the same one so both see the same file
 const FORM = {'Content-Type': 'application/x-www-form-urlencoded'};
 const syncCfg = () => { try { return JSON.parse(localStorage.getItem('rfm_sync') || '{}'); } catch(e){ return {}; } };
-const syncSet = o => { try { localStorage.setItem('rfm_sync', JSON.stringify({...syncCfg(), ...(o.linked === 0 ? {uploadReceipt:null, verifiedAt:null} : {}), ...o})); } catch(e){} };
+const syncSet = o => { try { localStorage.setItem('rfm_sync', JSON.stringify({...syncCfg(), ...(o.linked === 0 ? {uploadReceipt:null, verifiedAt:null, initialPending:false} : {}), ...o})); } catch(e){} };
 const syncOn = () => !!syncCfg().on;
 const devCreds = () => ({id: GOOGLE.deviceClientId, secret: GOOGLE.deviceClientSecret});
 const syncReady = () => driveApiOK() || !!(GOOGLE.deviceClientId && GOOGLE.deviceClientSecret);
@@ -4291,42 +4336,63 @@ async function syncUpload(remote, rev, tok){
   if (!receipt.id) throw new Error('Drive did not return an upload file ID');
   return {id:receipt.id, rev, at:new Date().toISOString()};
 }
-async function syncApply(remote, tok){
+async function syncApply(remote, tok, protectImport=false){
   const j = await (await gapi(`https://www.googleapis.com/drive/v3/files/${remote.id}?alt=media`, {}, tok)).json();
+  if(protectImport&&(!Array.isArray(j?.data?.transactions)||!Array.isArray(j?.data?.categories)||!j?.data?.settings||typeof j.data.settings!=='object'||Array.isArray(j.data.settings)))throw Error('Drive file is not a complete ledger backup. Nothing was imported.');
   const c = sanitize(j && j.data); if (!c.data) throw new Error('The file in Drive is not a ledger backup');
-  syncApplying = true;
-  try { S=migrate(c.data); if(!save())throw Error('Local storage save failed; Drive copy was not applied'); clearSheetDrafts();ui.salFy=null;ui.sel={}; } finally { syncApplying=false; }
-  syncSet({base: remote.rev, dirty: false, linked: 1, last: new Date().toISOString(), verifiedAt:new Date().toISOString(), err: ''});
+  if(protectImport&&c.dropped)throw Error('Drive ledger contains damaged entries. Nothing was imported; review the backup first.');
+  syncApplying=true;
+  try {
+    const next=migrate(c.data);
+    if(protectImport){if(!commitProtectedImport(next))throw Error('Unable to verify local recovery backup; Drive ledger was not imported');}
+    else{ S=next; if(!save())throw Error('Local storage save failed; Drive copy was not applied'); clearSheetDrafts(); }
+    ui.salFy=null;ui.sel={};ensureEntryYear();
+  } finally {syncApplying=false;}
+  syncSet({base:remote.rev,dirty:false,linked:1,initialPending:false,last:new Date().toISOString(),verifiedAt:new Date().toISOString(),err:''});
   render(); return 'down';
 }
-function syncConflict(why){
+function syncConflict(why, initial=false){
+  const importAction=B('Import from Google Drive','','closeSheet();syncRun({force:\'remote\',interactive:true})');
+  if(initial){
+    sheet('Google Drive ledger found', '<p style="margin-top:0">Google Drive already contains a ledger. Import it to continue with your saved data, or choose Later.</p><p class="note">Import replaces the local ledger after saving a recovery backup. Later keeps both copies unchanged; automatic uploads stay paused until you import.</p>',
+      B('Later','light','closeSheet()')+importAction);
+    return;
+  }
+  // A later conflict on an already linked device retains deliberate two-way resolution.
   sheet('Which data should win?', `<p style="margin-top:0">${why}</p><p class="note">Nothing is deleted until you choose. Tip: export a JSON backup first if you are unsure.</p>`,
-    B('Later','light','closeSheet()') + B('Import from Google Drive','','closeSheet();syncRun({force:\'remote\',interactive:true})') + B('Continue with App Data','danger','closeSheet();syncRun({force:\'local\',interactive:true})'));
+    B('Later','light','closeSheet()')+importAction+B('Continue with App Data','danger','closeSheet();syncRun({force:\'local\',interactive:true})'));
 }
 async function syncRun(o = {}){
-  if (!syncOn() && !o.force && !o.first) return; if (syncBusy) return; syncBusy = true; syncLastRun = Date.now();
-  let res = '';
+  if (!syncOn() && !o.force && !o.first) return;
+  if(syncBusy)return;
+  if(syncCfg().initialPending&&!o.interactive&&!o.force)return 'ask'; // Later: no background upload/download or reconnect prompt
+  syncBusy=true; syncLastRun=Date.now();
+  let res='', prompt='', initialChoice=false;
   try {
     const tok = await syncToken(!!o.interactive), c = syncCfg(), remote = await syncRemote(tok), ver = syncVer;
-    const up = async rev => { const uploadReceipt = await syncUpload(remote, rev, tok); syncSet({base: rev, linked: 1, last: uploadReceipt.at, verifiedAt:uploadReceipt.at, uploadReceipt, err: '', dirty: syncVer !== ver}); res = 'up'; };
-    if (!remote) await up(1);
-    else if (o.force === 'local') await up(remote.rev + 1);
-    else if (o.force === 'remote') res = await syncApply(remote, tok);
-    else if (!c.linked) {
-      if (o.interactive) { syncSet({err: ''}); syncConflict('Google Drive already contains a ledger. Choose Import from Google Drive or Continue with App Data. Continuing with app data replaces the Drive ledger.'); }
-      res = 'ask';
+    const up=async rev=>{const uploadReceipt=await syncUpload(remote,rev,tok);syncSet({base:rev,linked:1,initialPending:false,last:uploadReceipt.at,verifiedAt:uploadReceipt.at,uploadReceipt,err:'',dirty:syncVer!==ver});res='up';};
+    if(!remote){
+      if(c.initialPending||o.force==='remote')throw Error('The existing Drive ledger could not be found. Nothing was uploaded; reconnect and check Drive.');
+      await up(1);
     }
-    else if (remote.rev > (c.base || 0)){
-      if (c.dirty){ syncSet({err: 'Drive changed on another device. Upload paused to protect both copies. Tap Sync now to resolve.'}); if (o.interactive) syncConflict('Both this device and Google Drive have changes. Choose which copy to keep.'); res = 'ask'; }
-      else res = await syncApply(remote, tok);
+    else if(o.force==='remote')res=await syncApply(remote,tok,!c.linked||!!c.initialPending);
+    else if(!c.linked||c.initialPending){
+      // No initial remote replacement, even if a stale button or direct caller requests force:local.
+      clearTimeout(syncTimer);syncSet({initialPending:true,err:''});
+      initialChoice=true;res='ask';
+    }
+    else if(o.force==='local')await up(remote.rev+1);
+    else if(remote.rev > (c.base||0)){
+      if(c.dirty){syncSet({err:'Drive changed on another device. Upload paused to protect both copies. Tap Sync now to resolve.'});prompt='Both this device and Google Drive have changes. Choose which copy to keep.';res='ask';}
+      else res=await syncApply(remote,tok);
     }
     else if (c.dirty) await up(remote.rev + 1);
     else syncSet({err: '', last: new Date().toISOString(), verifiedAt: remote.rev === c.base ? new Date().toISOString() : null});
     const freshSignIn = !syncCfg().email;
     if (freshSignIn){ try { const u = await (await gapi('https://www.googleapis.com/drive/v3/about?fields=user(emailAddress,displayName)', {}, tok)).json(); if (u.user && u.user.emailAddress) { syncSet({email: u.user.emailAddress, gname: u.user.displayName || ''}); authSet({mode: 'google', email: u.user.emailAddress});
       const gn = (u.user.displayName || '').trim();   // Google name -> User profile (kept if you restored a ledger that already has a name)
-      if (gn && res !== 'ask' && (!S.settings.name || res !== 'down')){ S.settings = {...S.settings, name: gn}; save(); } } } catch(_){} }
-    if (o.interactive) toast(res === 'up' ? 'Uploaded to Google Drive ✓' : res === 'down' ? 'Loaded the latest data from Drive ✓' : res === 'ask' ? 'Choose which data to keep' : 'Already up to date ✓');
+      if(gn&&res!=='ask'&&res!=='down'&&!S.settings.name){S.settings={...S.settings,name:gn};save();} } } catch(_){} }
+    if (o.interactive) toast(res === 'up' ? 'Uploaded to Google Drive ✓' : res === 'down' ? 'Loaded the latest data from Drive ✓' : res === 'ask' ? (initialChoice?'Existing Drive ledger found':'Choose which data to keep') : 'Already up to date ✓');
     else if (res === 'down') toast('Updated from Google Drive');
   } catch(e){
     console.error(e); const m = e.detail || e.message || 'Sync failed';
@@ -4337,16 +4403,24 @@ async function syncRun(o = {}){
     if (ui.tab === 'settings' && !$('sheet')) render();
     if (syncOn() && res === 'up' && syncCfg().dirty) syncMarkDirty(true);
   }
+  // Gate login shows the prompt only after the gate has closed; Settings/manual Sync now shows it here.
+  if(!o.gate&&res==='ask'&&initialChoice&&!syncCfg().err){
+    skipExistingDriveSetup(syncCfg().email);
+    if(o.interactive)syncConflict('',true);
+  }else if(o.interactive&&!o.gate&&res==='ask'&&prompt)syncConflict(prompt);
+  return res;
 }
 function syncMarkDirty(again){
   if (!syncOn() || syncApplying) return;
   if (!again) syncVer++;
-  syncSet({dirty: true}); clearTimeout(syncTimer); syncTimer = setTimeout(() => syncRun(), 3000);
+  syncSet({dirty:true});clearTimeout(syncTimer);
+  if(syncCfg().initialPending)return; // local edits are kept locally; no upload until import decision
+  syncTimer=setTimeout(()=>syncRun(),3000);
 }
-function syncTurnOn(){
+function syncTurnOn(o={}){
   if (!syncReady()) return toast('Google sign-in is not set up in this build yet');
   clearDriveSession(); driveAsk = true;   // always let the person pick the Google account / Drive
-  syncSet({on: true, linked: 0, base: 0, dirty: false, err: '', email: ''}); return syncRun({interactive: true});
+  syncSet({on:true,linked:0,base:0,dirty:false,err:'',email:'',gname:'',rt:''}); return syncRun({interactive:true,gate:!!o.gate});
 }
 function syncTurnOff(){ if (!confirm('Turn off Google Drive sync on this device? Your data stays here and in Drive; they just stop updating each other.')) return; clearTimeout(syncTimer); syncSet({on: false, rt: '', linked: 0, base: 0, dirty: false, err: '', email: ''}); devTok = null; clearDriveSession(); render(); toast('Sync turned off'); }
 function syncInit(){
@@ -4372,8 +4446,8 @@ function updateGoogleNavLight(){
   if (!c.on) detail = 'Sync off';
   else if (c.err) { state = 'error'; symbol = '!'; detail = 'Sync paused or failed'; }
   else if (syncBusy) { state = 'busy'; symbol = '↻'; detail = 'Sync in progress'; }
+  else if (!c.linked || c.initialPending) detail = 'Waiting for initial import — uploads paused';
   else if (c.dirty) { state = 'pending'; symbol = '↑'; detail = 'Pending upload'; }
-  else if (!c.linked) detail = 'Waiting for data selection';
   else if (c.uploadReceipt && c.uploadReceipt.rev === c.base && c.verifiedAt) { state = 'done'; symbol = '✓'; detail = 'Latest local revision uploaded'; }
   else if (c.verifiedAt) { state = 'done'; symbol = '✓'; detail = 'Last confirmed synchronized; no upload required'; }
   if (navigator.onLine === false && c.on) detail += ' (offline)';
@@ -4393,6 +4467,7 @@ function syncStatus(){
   if (navigator.onLine === false) state = 'Offline — changes may be waiting to upload';
   else if (syncBusy) state = 'Sync in progress…';
   else if (c.err) { state = 'Sync paused or failed: ' + c.err; cls = 'neg'; }
+  else if(c.initialPending)state='Existing Drive ledger found — uploads paused. Tap Sync now to import.';
   else if (!c.linked) state = 'Waiting for initial data selection or connection';
   else if (c.dirty) state = 'Pending upload — local changes not yet confirmed';
   else if (r && r.rev === c.base) { state = 'All changes uploaded — Google acknowledged this revision'; cls = 'pos'; }
@@ -4526,13 +4601,22 @@ function xParse(book){
   const categoryV3=categoryMarker===X_CATEGORY_V3||settingsCategoryMarker===X_CATEGORY_V3,categoryV2=!categoryV3&&(categoryMarker===X_CATEGORY_V2||settingsCategoryMarker===X_CATEGORY_V2),categoryV1=!categoryV3&&!categoryV2&&categoryMarker===X_CATEGORY_V1;
   const legacyInvestmentScopes=new Set();
   const categoryRules=categoryV3||categoryV2||categoryV1,requiredRules=book.transactions?.get(1)?.[18]===X_TX_REQUIRED_V1,txCategoryChecks=[];
-  const cfDescriptionRules=book.transactions?.get(1)?.[20]===X_CF_DESC_V1;
+  const cfMarker=book.transactions?.get(1)?.[20], cfExplicitOnly=cfMarker===X_CF_DESC_V2;
+  const cfDescriptionRules=cfExplicitOnly||cfMarker===X_CF_DESC_V1;
+  const deleteRules=book.transactions?.get(1)?.[22]===X_TX_DELETE_V1;
+  if(deleteRules&&T&&!('row action' in T.cols))bad('Transactions',T.row,'Row action header missing or renamed');
   const historicalBlank=new Set();
   if(requiredRules) for(const [r,cells] of book.transactions)if(r>=2&&typeof cells[18]==='string')historicalBlank.add(cells[18]);
-  let cfIn=false,normalizedCashflowCategories=0;
+  let cfIn=false,normalizedCashflowCategories=0,deletedRows=0;
   if(T){
     const types={income:'Income',expense:'Expense',investment:'Investment',cashflow:'Cashflow'},list=[],seen=new Set();
-    xRows(T,txFields,true).forEach(x=>{
+    xRows(T,deleteRules?[...txFields,'row action']:txFields,true).forEach(x=>{
+      if(deleteRules){
+        const action=String(x.get('row action')??'').toLowerCase();
+        if(x.cellError('row action')||x.formula('row action')||!['','keep','delete'].includes(action)){bad('Transactions',x.r,'invalid Row action; choose Keep or Delete');return;}
+        if(action==='delete'){deletedRows++;return;}
+        if(!txFields.some(k=>x.get(k)!==undefined||x.cellError(k)))return;
+      }
       if(txFields.some(k=>x.cellError(k))){bad('Transactions',x.r,'Excel error or boolean in an input cell');return;}
       const date=xDateIso(x.get('date'),book.date1904),type=types[xNorm(x.get('type'))],amount=strictLedgerNumber(x.get('amount'));
       let rawCf=xTxt(x.get('cashflow')),cft={given:'Given',received:'Received'}[xNorm(rawCf)],who=xTxt(x.get('person'));
@@ -4540,14 +4624,14 @@ function xParse(book){
       if(cfDescriptionRules){
         const hint=type==='Cashflow'?cfDescriptionParts(description):{direction:'',person:''};
         if(x.formula('cashflow')){rawCf=hint.direction;cft=hint.direction;}
-        if(x.formula('person'))who=hint.person;
+        if(x.formula('person'))who=cfExplicitOnly&&!hint.direction?'':hint.person;
       }
       const cat=xTxt(x.get('category')),expr=xTxt(x.get('calculation expression')),pay=xTxt(x.get('payment')),notes=xTxt(x.get('notes'));
       // Old ledger exports have a single derived Cashflow total and a separate detail sheet.
       if(!modern&&!rawCf&&!who&&cat===CF_NAME) return;
       if(!date||!['Income','Expense','Investment','Cashflow'].includes(type)||amount===null){bad('Transactions',x.r,!date?'invalid calendar date':!['Income','Expense','Investment','Cashflow'].includes(type)?'invalid Type':'missing or invalid Amount');return;}
       if(type==='Cashflow'){
-        const resolved=cfResolveFields(description,cft||rawCf,who,cfDescriptionRules);
+        const resolved=cfResolveFields(cfExplicitOnly&&!cfDescriptionParts(description).direction?'':description,cft||rawCf,who,cfDescriptionRules);
         if(resolved.error){bad('Transactions',x.r,'Cashflow requires Given/Received and Person: '+resolved.error);return;}
         cft=resolved.direction;who=resolved.person;
         if(categoryRules&&!requiredRules&&cat&&cat!==CF_NAME){bad('Transactions',x.r,'Cashflow Category must be blank or Cashflow');return;}
@@ -4568,6 +4652,7 @@ function xParse(book){
     const nCf=list.filter(t=>t.cf).length;
     info.push((list.length-nCf)+' transactions + '+nCf+' cashflow entries');
     if(normalizedCashflowCategories)info.push(normalizedCashflowCategories+' Cashflow categories automatically normalized');
+    if(deletedRows)info.push(deletedRows+' row(s) marked Delete excluded');
   }
   // Only import a separate Cashflow detail table from legacy files. The modern sheet is a derived view.
   const C=!out.cfInTx&&xTable(book['cashflow'],['date','name','type','notes','amount']);
@@ -5112,7 +5197,7 @@ function pApprove(id){ if (S.pending.some(x => x.id === id)) dstForm([id]); }
 /* Approve (one card, or the ticked cards) moves them to Transactions. */
 function dstPerson(id, cur, blank){      // Person picker for a Cashflow entry: an existing person, or "+ New person…" with a text box
   const names = people().map(x => x.name).sort(); if (cur && !names.includes(cur)) names.unshift(cur);
-  return `<select id="${id}" onchange="$('${id}n').style.display=this.value==='__new'?'block':'none'">${opts([''].concat(names), cur).replace('>—<', '>' + blank + '<')}<option value="__new">+ New person…</option></select><input id="${id}n" placeholder="New person's name" style="display:none;margin-top:6px">`;
+  return `<select id="${id}" onchange="$('${id}n').style.display=this.value==='__new'?'block':'none'">${opts([''].concat(names), cur).replace('>—<', '>' + blank + '<')}<option value="__new">+ New person…</option></select><input autocomplete="off" name="${privateInputName()}" id="${id}n" placeholder="New person's name" style="display:none;margin-top:6px">`;
 }
 function dstForm(ids){
   const items = S.pending.filter(p => ids.includes(p.id)); if (!items.length) return;
@@ -5223,11 +5308,11 @@ function gForm(){
   ui.gIds = s.map(p => p.id);
   sheet('Group ' + s.length + ' payments', `
     <p class="note" style="margin:0;color:var(--ink-text);font-size:13px">They become <b>one entry</b> of <b>${money(sum)}</b>. It stays in the Inbox until you approve it, and you can ungroup it any time before that.</p>
-    <label>Name / merchant</label><input id="g_label" value="${esc(names.length === 1 ? names[0] : '')}" placeholder="e.g. Groceries, Sept pocket money">
+    <label>Name / merchant</label><input autocomplete="off" name="${privateInputName()}" id="g_label" value="${esc(names.length === 1 ? names[0] : '')}" placeholder="e.g. Groceries, Sept pocket money">
     <label>Category</label><select id="g_cat">${opts(['', ...(cat && !cats.includes(cat) ? [cat] : []), ...cats], cat)}</select>
-    <label>Date</label><input id="g_date" type="date" value="${esc(date)}">
+    <label>Date</label><input autocomplete="off" name="${privateInputName()}" id="g_date" type="date" value="${esc(date)}">
     <label>Payment</label><select id="g_pay">${opts(PAY, pay)}</select>
-    <label>Notes (lists what is inside)</label><input id="g_notes" value="${esc(notes)}">`,
+    <label>Notes (lists what is inside)</label><input autocomplete="off" name="${privateInputName()}" id="g_notes" value="${esc(notes)}">`,
     B('Cancel','light','closeSheet()') + B('Group into one','','gDo()'),draftKey);
 }
 function gDo(){
@@ -5459,19 +5544,19 @@ function pCard(p){
   // a normal card has the same fields, names and order as Transactions → Add transaction; a Cashflow card matches Cashflow tab → Add entry (plus the Category switch)
   const grid = cf ? `<div class="pgrid">
       ${g('Type', `<select onchange="pSet('${p.id}','cfType',this.value)">${opts(['Given','Received'], p.cfType)}</select>`)}
-      ${g('Date', `<input type="date" value="${esc(p.date)}" onchange="pSet('${p.id}','date',this.value)">`)}
-      ${g('Person', `<select onchange="cfPerson('${p.id}',this)">${opts(['', ...(cfCur && !cfNames.includes(cfCur) ? [cfCur] : []), ...cfNames], cfCur)}<option value="__new">+ New person…</option></select><input id="cfn_${p.id}" placeholder="New person's name" style="display:none;margin-top:6px" onchange="pSet('${p.id}','cfName',this.value.trim())">`)}
-      ${g('Amount', `<input type="text" inputmode="decimal" step="any" value="${p.amount}" onchange="pSet('${p.id}','amount',this.value)">`)}
+      ${g('Date', `<input autocomplete="off" name="${privateInputName()}" type="date" value="${esc(p.date)}" onchange="pSet('${p.id}','date',this.value)">`)}
+      ${g('Person', `<select onchange="cfPerson('${p.id}',this)">${opts(['', ...(cfCur && !cfNames.includes(cfCur) ? [cfCur] : []), ...cfNames], cfCur)}<option value="__new">+ New person…</option></select><input autocomplete="off" name="${privateInputName()}" id="cfn_${p.id}" placeholder="New person's name" style="display:none;margin-top:6px" onchange="pSet('${p.id}','cfName',this.value.trim())">`)}
+      ${g('Amount', `<input autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" name="${privateInputName()}" type="text" inputmode="decimal" step="any" value="${p.amount}" onchange="pSet('${p.id}','amount',this.value)">`)}
       ${catSel}
-      <div class="pf pwide"><label>Notes</label><input value="${esc(p.notes)}" onchange="pSet('${p.id}','notes',this.value.trim())"></div>
+      <div class="pf pwide"><label>Notes</label><input autocomplete="off" name="${privateInputName()}" value="${esc(p.notes)}" onchange="pSet('${p.id}','notes',this.value.trim())"></div>
     </div>` : `<div class="pgrid">
       ${g('Type', `<select onchange="pSet('${p.id}','type',this.value)">${opts(['Income','Expense','Investment'], p.type)}</select>`)}
-      ${g('Date', `<input type="date" value="${esc(p.date)}" onchange="pSet('${p.id}','date',this.value)">`)}
-      ${g('Description', `<input value="${esc(p.merchant)}" onchange="pSet('${p.id}','merchant',this.value.trim())">`)}
-      ${g('Amount', `<input type="text" inputmode="decimal" step="any" value="${p.amount}" onchange="pSet('${p.id}','amount',this.value)">`)}
+      ${g('Date', `<input autocomplete="off" name="${privateInputName()}" type="date" value="${esc(p.date)}" onchange="pSet('${p.id}','date',this.value)">`)}
+      ${g('Description', `<input autocomplete="off" name="${privateInputName()}" value="${esc(p.merchant)}" onchange="pSet('${p.id}','merchant',this.value.trim())">`)}
+      ${g('Amount', `<input autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" name="${privateInputName()}" type="text" inputmode="decimal" step="any" value="${p.amount}" onchange="pSet('${p.id}','amount',this.value)">`)}
       ${catSel}
       ${g('Payment mode', `<select onchange="pSet('${p.id}','payment',this.value)">${opts(PAY, p.payment)}</select>`)}
-      <div class="pf pwide"><label>Notes</label><input value="${esc(p.notes)}" onchange="pSet('${p.id}','notes',this.value.trim())"></div>
+      <div class="pf pwide"><label>Notes</label><input autocomplete="off" name="${privateInputName()}" value="${esc(p.notes)}" onchange="pSet('${p.id}','notes',this.value.trim())"></div>
     </div>`;
   return `<div class="panel pcard"><div class="ph"><label class="psel"><input type="checkbox" ${(ui.sel || {})[p.id] ? 'checked' : ''} onchange="gTog('${p.id}',this.checked)" aria-label="Select this item"><span>${head}</span></label></div>
     ${p.dup ? `<div class="pdup">⚠ ${esc(p.dup)}</div>` : ''}
@@ -5489,7 +5574,7 @@ function vInboxMerged(){
     <input id="stf" type="file" accept=".xlsx,.xlsm,.xls,.csv,.tsv,.txt,.pdf,application/pdf,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv" hidden onchange="stFile(this.files[0]);this.value=''">
     <p style="margin:0">${B('⬆ Upload statement','',"$('stf').click()")}</p>
     <details class="praw"><summary>Or paste statement rows (copied from Excel or net banking)</summary>
-      <textarea id="st_paste" rows="5" class="ptxt" placeholder="Date  Details  Ref No/Cheque No  Debit  Credit&#10;01/09/2026  WDL TFR UPI/DR/...  2000"></textarea>
+      <textarea autocomplete="off" name="${privateInputName()}" id="st_paste" rows="5" class="ptxt" placeholder="Date  Details  Ref No/Cheque No  Debit  Credit&#10;01/09/2026  WDL TFR UPI/DR/...  2000"></textarea>
       <p style="margin:8px 0 0">${B('Add pasted rows','light','stPaste()')}</p></details></div>`;
   // __define-ocg__: show statement-imported and notification items in the merged tab for review and approval.
   const pending = S.pending.slice().sort((a,b) => (b.rcvd || 0) - (a.rcvd || 0));
@@ -5590,6 +5675,7 @@ if('serviceWorker' in navigator && location.protocol.startsWith('http')){
 }
 if (lockCfg()) lockShow();      // app lock: the PIN screen covers everything until it is opened
 if (!authGet() && syncOn()) authSet({mode: 'google', email: syncCfg().email || ''});   // people who already had Drive sync on
+if(authGet()?.mode==='google'&&syncCfg().initialPending&&!authGet().skipDriveOnboarding)authSet({profileDone:1,skipDriveOnboarding:true});
 if (authGet() && authGet().profileDone && !welcomeSeen()) welcomeDone(); // completed profiles do not repeat onboarding
 if (!authGet()) gateShow();
 else if (!authGet().profileDone && S.settings.name) authSet({profileDone: 1});
