@@ -52,7 +52,7 @@
 })();
 </script>
 <meta name="theme-color" content="#f3f6fb">
-<meta name="build" content="local-337487ee360a">
+<meta name="build" content="local-746e7aacd064">
 <title>Finance Ledger</title>
 <link rel="manifest" href="./manifest.json">
 <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png?brand=189ac04e18ac">
@@ -2215,7 +2215,8 @@ function salSync(dry){
       } else if (!done.includes(ym)){
         out.changed++; out.created++;
         if (!dry){
-          let salaryCategory=SAL_CAT, existing=S.categories.find(c=>c.name.toLowerCase()===SAL_CAT.toLowerCase());
+          const chosen=S.categories.find(c=>c.name===S.settings.salaryCategory&&catAllows(c,'Income'));
+          let salaryCategory=chosen?.name||SAL_CAT, existing=chosen||S.categories.find(c=>c.name.toLowerCase()===SAL_CAT.toLowerCase());
           // A user-defined Investment category cannot be merged with Income in the four-scope model.
           if(existing&&!catMergeKind(existing.kind,'Income')){
             let i=1;do{salaryCategory=i===1?'Salary (Income)':'Salary (Income '+i+')';existing=S.categories.find(c=>c.name.toLowerCase()===salaryCategory.toLowerCase());i++;}while(existing&&!catMergeKind(existing.kind,'Income'));
@@ -2943,7 +2944,7 @@ function vGuide(){
   <li>Choose your tabs starts with all optional tabs checked. Save &amp; continue to enable them; Skip leaves them off. Settings keeps your data; use the account card for Google Drive sync and sign-in, and the User profile card for name, currency and monthly income target. Manage tabs, categories, display size and appearance below.</li>
   <li>Install the HTTPS site from Chrome via Install app or Add to Home screen. Web and APK storage are separate; transfer with JSON or Drive.</li></ul>
   <h4>2 · Transactions and Cashflow</h4>
-  <ul><li>Use <b>+ Add transaction</b> or the floating +. Manage categories directly from the Category dropdown. Choose a Type, then enter date, amount, description and eligible category. Required fields are marked *. Payment defaults to UPI for new transactions; it can be changed or cleared. Notes are optional. Amount supports calculator expressions and decimals. Tap a zero to replace it directly.</li>
+  <ul><li>Use <b>+ Add transaction</b> or the floating +. Rename a category in Settings → Budget &amp; Categories or from the Category dropdown. Saving updates linked transactions and pending Inbox entries. Choose a Type, then enter date, amount, description and eligible category. Required fields are marked *. Payment defaults to UPI for new transactions; it can be changed or cleared. Notes are optional. Amount supports calculator expressions and decimals. Tap a zero to replace it directly.</li>
   <li>Cashflow automatically selects Category. Enter Given Ram, Received Ram, Given to Ram or Received from Ram to fill direction and Person; a name alone fills Person only. Alternatively select both manually. The saved Description follows these fields. Use + Add transaction on Cashflow to open the same form; Person → Add new opens the list. Add a name, then Done returns to your draft with that person selected. Select a person to view their entries. Given adds to the lending balance and Received reduces it. Positive means they owe you, negative means you owe them. Check each person because different balances can offset one another. Balance = Income − Expense − Investment − (Given − Received).</li>
   <li>Filter by date, type, category or person; search, sort, group by date (remembered, initially off), select to copy or tap to edit/delete. Desktop dropdowns support keyboard search.</li>
   <li>Reset filters: once for current month; twice quickly for all dates.</li></ul>
@@ -3270,19 +3271,71 @@ function catQuickDel(name){
   if(ui.customReturn?.form?.category===name)ui.customReturn.form.category='';
   catListForm();
 }
+// Used by Settings and the transaction category manager. Keep user-entered descriptions intact.
+function categoryEditError(c,name,kind){
+  if(!name)return 'Category cannot be empty';
+  if(name.toLowerCase()===CF_NAME.toLowerCase()||name.startsWith('__')||c?.name.toLowerCase()===CF_NAME.toLowerCase())return 'That category name is reserved';
+  if(!CAT_KINDS.includes(kind))return 'Pick a valid category type';
+  if(S.categories.some(other=>other!==c&&other.name.trim().toLowerCase()===name.toLowerCase()))return 'Category already exists';
+  return '';
+}
+function renameCategoryRecords(c,name){
+  const old=c.name;
+  if(old===name)return;
+  for(const t of S.transactions)if(t.type!=='Cashflow'&&t.category===old)t.category=name;
+  for(const p of S.pending){
+    if(p.type==='Cashflow')continue;
+    if(p.category===old)p.category=name;
+    if(typeof p.rec==='string'&&p.rec.startsWith(old+'|')&&/^\d{4}-\d{2}$/.test(p.rec.slice(old.length+1))){
+      p.rec=name+p.rec.slice(old.length);
+      if(p.app==='Monthly'&&p.merchant===old)p.merchant=name;
+    }
+  }
+  if(catAllows(c,'Income')&&old.toLowerCase()===String(S.settings.salaryCategory||SAL_CAT).toLowerCase())S.settings.salaryCategory=name;
+  c.name=name;
+}
+// Only change transient views once the ledger was saved successfully.
+function renameCategoryViews(old,name){
+  if(!old||old===name)return;
+  if(ui.f.cat===old)ui.f.cat=name;
+  if(ui.customReturn?.form?.category===old)ui.customReturn.form.category=name;
+  for(const view of desktopNav.views.values())if(view.state?.f?.cat===old)view.state.f.cat=name;
+  for(const draft of sheetDrafts.values()){
+    const form=draft.context?.ui?.customReturn?.form;
+    if(form?.category===old)form.category=name;
+    for(const select of draft.node?.querySelectorAll?.('#f_cat,#ca_cat,#dst_cat,#g_cat')||[]){
+      for(const option of select.options)if(option.value===old){option.value=name;option.textContent=name;}
+      if(select.dataset.previous===old)select.dataset.previous=name;
+    }
+    for(const button of draft.node?.querySelectorAll?.('button[data-name]')||[]){
+      if(button.dataset.name!==old||!/^catQuick(Manage|Del|Edit)\(/.test(button.getAttribute('onclick')||''))continue;
+      button.dataset.name=name;
+      const label=button.closest('.rowline')?.querySelector('span')?.firstChild;
+      if(label?.nodeType===3)label.nodeValue=name;
+    }
+    const input=draft.node?.querySelector?.('#cat_manage_name');
+    if(input?.value===old)input.value=name;
+  }
+  const key=sheetDraftKey('category',old),draft=sheetDrafts.get(key);
+  if(draft){
+    const next=sheetDraftKey('category',name);
+    sheetDrafts.delete(key);draft.node._draftKey=next;
+    for(const button of draft.node.querySelectorAll('button[data-name]'))if(button.dataset.name===old)button.dataset.name=name;
+    const input=draft.node.querySelector('#c_name');
+    if(input?.value===old)input.value=name;
+    sheetDrafts.set(next,draft);
+  }
+}
 function catQuickEdit(old){
   const c=S.categories.find(x=>x.name===old&&catAllows(x,catListKind()));if(!c)return;
   const n=$('cat_manage_name')?.value??prompt('Edit category',old);if(n===null)return;const v=n.trim();
   const kind=$('cat_manage_kind')?.value||c.kind;
-  if(!v)return toast('Category cannot be empty');
-  if(v.toLowerCase()===CF_NAME.toLowerCase()||v.startsWith('__'))return toast('That category name is reserved');
-  if(!CAT_KINDS.includes(kind))return toast('Pick a valid category type');
-  if(S.categories.some(x=>x!==c&&x.name.toLowerCase()===v.toLowerCase()))return toast('Category already exists');
+  const error=categoryEditError(c,v,kind);if(error)return toast(error);
   if(!catAllows({kind},'Expense')&&(c.budget>0||c.monthly)&&!confirm('Remove this expense budget and recurring schedule?'))return;
   if(!catAllows({kind},'Expense')){c.budget=0;c.monthly=false;c.monthlyLast='';}
-  S.transactions.forEach(t=>{if(t.category===old&&t.type!=='Cashflow')t.category=v;});S.pending.forEach(t=>{if(t.category===old)t.category=v;});c.name=v;c.kind=kind;
+  renameCategoryRecords(c,v);c.kind=kind;
   if(!save())return;
-  if(ui.customReturn?.form?.category===old)ui.customReturn.form.category=v;
+  renameCategoryViews(old,v);
   catListForm();
 }
 function catListDone(){const c=ui.customReturn;ui.customReturn=null;if(!c)return;txRestore({...c.form,id:c.id});}
@@ -3361,7 +3414,8 @@ function catForm(name){
   const draftKey=sheetDraftKey('category',name||'');if(resumeSheetDraft(draftKey))return;
   const c = name ? S.categories.find(x=>x.name===name) : {name:'',kind:'Expense',budget:0};
   sheet(name?'Edit category':'Add category', `
-    <label>Name</label><input autocomplete="off" name="${privateInputName()}" id="c_name" value="${esc(c.name)}" ${name?'disabled':''}>
+    <label for="c_name">Name</label><input autocomplete="off" name="${privateInputName()}" id="c_name" value="${esc(c.name)}" required>
+    ${name?'<p class="note">Renaming updates existing transactions and pending Inbox entries.</p>':''}
     <label>Available for</label><select id="c_kind" onchange="$('c_rep').style.display = catAllows({kind:this.value},'Expense') ? '' : 'none'">${catKindOptions(c.kind)}</select>
     <div id="c_rep" style="${catAllows(c,'Expense') ? '' : 'display:none'}"><label>Monthly budget (expense only)</label><input autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" name="${privateInputName()}" id="c_bud" type="text" inputmode="decimal" placeholder="0" value="${c.budget||''}"><label style="display:flex;gap:8px;align-items:center;margin-top:12px;text-transform:none;letter-spacing:0;font-size:13px"><input id="c_mon" type="checkbox" onchange="$('c_day_wrap').hidden=!this.checked" style="width:auto;min-height:0" ${c.monthly ? 'checked' : ''}> Repeat every month</label>
       <div id="c_day_wrap" ${c.monthly ? '' : 'hidden'}><label for="c_day">Repeat on day of month</label><select id="c_day">${Array.from({length:31},(_,i)=>`<option value="${i+1}" ${i+1===(c.monthlyDay||1)?'selected':''}>${i+1}</option>`).join('')}</select><p class="note">If the month is shorter, its last day is used.</p></div>
@@ -3369,18 +3423,19 @@ function catForm(name){
     `${name?`<button class="loadbtn danger" data-name="${esc(name)}" onclick="delCat(this.dataset.name)">Delete</button>`:''}${B('Cancel','light','closeSheet()')}<button class="loadbtn" data-name="${esc(name||'')}" onclick="saveCat(this.dataset.name)">Save</button>`,draftKey);
 }
 function saveCat(old){
-  const name = old || val('c_name'); if (!name) return toast('Enter a name');
-  if(!old&&(name.toLowerCase()===CF_NAME.toLowerCase()||name.startsWith('__')))return toast('That category name is reserved');
-  if (!old && S.categories.some(c=>c.name.toLowerCase()===name.toLowerCase())) return toast('That category already exists');
-  const kind = $('c_kind').value;if(!CAT_KINDS.includes(kind))return toast('Pick a valid category type');
+  const name=val('c_name'),kind=$('c_kind').value;
+  const was=old?S.categories.find(c=>c.name===old):null;
+  if(old&&!was)return toast('Category changed. Reopen the category list.');
+  const error=categoryEditError(was,name,kind);if(error)return toast(error);
   const expense=catAllows({kind},'Expense'),budget=expense?(parseFloat($('c_bud').value)||0):0,monthly=expense&&$('c_mon').checked;
   if (monthly && !(budget > 0)) return toast('Set a monthly budget above 0 to repeat it every month');
   const monthlyDay = Math.min(31, Math.max(1, Math.trunc(Number($('c_day').value)||1)));
-  const was = old ? S.categories.find(c=>c.name===old) : null;
+  if(was&&!expense&&(was.budget>0||was.monthly)&&!confirm('Remove this expense budget and recurring schedule?'))return;
+  if(was)renameCategoryRecords(was,name);
   if (was) Object.assign(was, {kind, budget, monthly, monthlyDay, monthlyLast: monthly ? (was.monthlyLast || '') : ''}); else S.categories.push({name, kind, budget, monthly, monthlyDay, monthlyLast: ''});
   const added = monthly ? recurSweep() : 0;
   if (!old) ui.catOpen = true;      // a new category: show the list so it can be seen
-  if(!save())return; closeSheet(); render(); toast(added ? 'Category saved · ' + added + ' added to Inbox' : 'Category saved');
+  if(!save())return; renameCategoryViews(old,name);closeSheet(); render(); toast(added ? 'Category saved · ' + added + ' added to Inbox' : 'Category saved');
 }
 function toggleCats(){   // the expense category list is folded away until the arrow is tapped
   ui.catOpen = !ui.catOpen;
