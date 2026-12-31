@@ -2177,8 +2177,11 @@ const sAnnualIncentive = r => salKindAmount(r,'incentiveP','CTC only')*12;
 const sAnnualTotalComp = r => sAnnualGrossComp(r)+sAnnualIncentive(r);
 const sCtc = r => sBase(r)*12+sCtcOnlyAnnual(r);
 const sOther = r => salFixedSum(r,'Add',['basic','hra','incentive'])+salExtraAdd(r);
-const salSorted = () => S.salary.filter(r => r.ym <= ymPrev()).sort((a,b) => a.ym.localeCompare(b.ym));
-function salCurrent(){ const list = salSorted(), n = ymPrev(); let c = null; for (const r of list) if (r.ym <= n) c = r; return c || list[list.length-1] || null; }
+function salaryThrough(){
+  return S.salPostedYm === ymNow() ? ymNow() : ymPrev();
+}
+const salSorted = () => S.salary.filter(r => r.ym <= salaryThrough()).sort((a,b) => a.ym.localeCompare(b.ym));
+function salCurrent(){ const list = salSorted(), n = salaryThrough(); let c = null; for (const r of list) if (r.ym <= n) c = r; return c || list[list.length-1] || null; }
 function salRevisions(){
   const list = salSorted(), out = [];
   for (let i = 1; i < list.length; i++){
@@ -2211,16 +2214,24 @@ function salSync(dry){
     if (!S.settings.salaryToTxn) return out;
     const from = S.salTxnFrom || ymNow(), done = (S.salTxnDone || []).filter(y => y >= from), known = new Set();
     const current = ymNow(), due = salaryDay() && today() >= salDate(current);
-    const through = due ? current : ymPrev();
+    const through = due ? current : salaryThrough();
     const rows = S.salary.filter(r => r.ym >= from && r.ym <= through);
-    if (due && current >= from && !rows.some(r=>r.ym===current)){
-      // Reuse carry-forward and revisions without changing the completed-month report.
+    if (due && current >= from && S.salPostedYm !== current && !rows.some(r=>r.ym===current)){
+      // Reuse carry-forward and revisions before committing the new row.
       const copy = {salary:S.salary.map(r=>({...r})),salRevs:(S.salRevs||[]).map(r=>({...r})),salAutoThrough:S.salAutoThrough};
       const pay = salBackfill(copy,true).salary.find(r=>r.ym===current);
       if(pay) rows.push(pay);
     }
     rows.forEach(r => {
       const ym = r.ym, amt = Math.round(sInHand(r) * 100) / 100; if (!(amt > 0)) return; known.add(ym);
+      if (ym === current && S.salPostedYm !== current){
+        out.changed++;
+        if (!dry){
+          if (!S.salary.includes(r)) S.salary.push(r);
+          S.salPostedYm = current;
+          if (ui.salFy === fyLabel(ymPrev())) ui.salFy = fyLabel(current);
+        }
+      }
       const desc = salDesc(ym);
       const t = S.transactions.find(x => x.salYm === ym) || S.transactions.find(x => !x.salYm && x.type === 'Income' && (x.category === SAL_CAT || x.notes==='Added automatically from the Salary tab') && x.description === desc);
       if (t){
@@ -2265,7 +2276,7 @@ function salaryDayForm(){
   sheet('Monthly salary date',`
     <label for="salaryDaySelect">Day of the month</label>
     <select id="salaryDaySelect" required style="width:100%"><option value="">Select a day</option>${options}</select>
-    <p>Starting this month, salary is added when you use the app on or after payday. Shorter months use their last day.</p>
+    <p>Starting this month, salary appears in Transactions and the month-by-month tracker when you use the app on or after payday. Shorter months use their last day.</p>
     <p>Existing transactions keep their dates.</p>`,
     B('Cancel','light','closeSheet()')+B('Save date','','saveSalaryDay()'));
 }
@@ -2285,7 +2296,7 @@ const signed = (n, f=money) => (n >= 0 ? '+' : '−') + f(Math.abs(n));
 
 function vSalary(){
   { const n0 = S.salary.length; salBackfill(S); if (S.salary.length !== n0) save(); }   // a month ended since the app was last opened: carry it forward
-  const list = salSorted(), cur = salCurrent(), nowYm = ymPrev(), fys = salFY(), revs = salRevisions();
+  const list = salSorted(), cur = salCurrent(), nowYm = salaryThrough(), fys = salFY(), revs = salRevisions();
   const fyNow = fyLabel(nowYm);
   const fyOpts = [...new Set([...fys.map(a=>a.fy), fyNow])].sort().reverse();
   if (!ui.salFy || !fyOpts.includes(ui.salFy)) ui.salFy = fyNow;
@@ -2306,7 +2317,9 @@ function vSalary(){
   have.forEach(r => { T.basic+=salKindAmount(r,'basic','Add'); T.hra+=salKindAmount(r,'hra','Add'); T.other+=sOther(r); T.bonus+=sBonus(r); T.gross+=sGross(r); T.ded+=sDeductions(r); T.inHand+=sInHand(r); });
   const rows = months.map((ym,i) => { const r = recs[i];
     if (!r) return `<tr class="click" onclick="salMonthForm('${ym}')"><td>${MS[+ym.slice(5,7)-1]} ${ym.slice(0,4)}</td><td colspan="7" style="color:var(--muted)">not recorded — tap to add</td></tr>`;
-    return `<tr class="click" onclick="salMonthForm('${ym}')"><td>${MS[+ym.slice(5,7)-1]} ${ym.slice(0,4)}${r.auto ? ' <span class="pill Investment" title="Carried forward from the previous month — tap to edit">auto</span>' : ''}</td>
+    const posted = S.transactions.find(t=>t.salYm===ym)?.date;
+    const dateLabel = posted && /^\d{4}-\d{2}-\d{2}$/.test(posted) ? `<div class="note">Posted ${posted.split('-').reverse().join('/')}</div>` : '';
+    return `<tr class="click" onclick="salMonthForm('${ym}')"><td>${MS[+ym.slice(5,7)-1]} ${ym.slice(0,4)}${r.auto ? ' <span class="pill Investment" title="Carried forward from the previous month — tap to edit">auto</span>' : ''}${dateLabel}</td>
       <td class="mono r">${money(salKindAmount(r,'basic','Add'))}</td><td class="mono r hide-sm">${money(salKindAmount(r,'hra','Add'))}</td><td class="mono r hide-sm">${money(sOther(r))}</td>
       <td class="mono r ${sBonus(r)>0?'warn':''}">${sBonus(r)>0?money(sBonus(r)):'—'}</td><td class="mono r">${money(sGross(r))}</td><td class="mono r hide-sm">${money(sDeductions(r))}</td><td class="mono r pos">${money(sInHand(r))}</td></tr>`; }).join('');
 
@@ -2645,7 +2658,7 @@ function saveSalaryUpdate(editYm){
   const values=salAnnRead('su'); if(!values) return toast('Enter valid numeric salary amounts and a description for each added row');
   const {incentive, ...comp} = values;
   if (!(sFixed({...SAL_BLANK,...comp}) > 0)) return toast('Enter at least one positive recurring salary earning');
-  const n = ymPrev(), nowM = ymNow(), ed = !!editYm, sel = $('su_to'), mode = ed || !sel ? 'now' : sel.value;
+  const n = salaryThrough(), nowM = ymNow(), ed = !!editYm, sel = $('su_to'), mode = ed || !sel ? 'now' : sel.value;
   if (!Array.isArray(S.salRevs)) S.salRevs = [];
   if (S.salRevs.some(v => v.ym === from && v.ym !== editYm)) return toast('A revision for ' + ymLabel(from) + ' already exists — edit that one');
   if (mode === 'one'){                       // a one-month change: only that month's record, no stored revision
@@ -2658,9 +2671,9 @@ function saveSalaryUpdate(editYm){
   const touched = []; for (let ym = start; ym <= n; ym = ymNext(ym)) if (S.salary.some(r => r.ym === ym)) touched.push(ym);
   if (touched.length && !confirm('This changes the pay structure of ' + touched.length + ' month(s) already recorded (' + ymLabel(touched[0]) + ' to ' + ymLabel(touched[touched.length-1]) + '). Any bonus you entered is kept. Continue?')) return;
   S.salRevs = S.salRevs.filter(v => v.ym !== editYm && v.ym !== from); S.salRevs.push({ym:from, ...SAL_BLANK, ...comp, incentive:0}); S.salRevs.sort((a,b) => a.ym.localeCompare(b.ym));
-  salReapply(start, prev, n);   // records are only ever created up to the last completed month; this month's record appears when the month is over
+  salReapply(start, prev, n);
   if(!save())return; closeSheet(); ui.salFy = fyLabel(from > n ? n : from); render();
-  toast(from >= nowM ? 'Revision saved — it applies from ' + ymLabel(from) + ' (the month is added to Salary when it completes)' : ed ? 'Revision updated' : 'Salary updated');
+  toast(from >= nowM ? 'Revision saved — it applies from ' + ymLabel(from) : ed ? 'Revision updated' : 'Salary updated');
 }
 function delSalRev(ym){
   if (!confirm('Delete the salary revision effective ' + ymLabel(ym) + '? Months already recorded from that date go back to the earlier pay structure (bonus kept).')) return;
@@ -2682,7 +2695,7 @@ function salRevPanel(){
 }
 function salAddForm(){   // add (or fill in) any single month, up to the last completed one
   const draftKey=sheetDraftKey('sm','new');if(resumeSheetDraft(draftKey))return;
-  const last = salSorted().pop(), cap = ymPrev();
+  const last = salSorted().pop(), cap = salaryThrough();
   let def = last ? ymNext(last.ym) : cap; if (def > cap) def = cap;
   sheet('Add a month', `<label>Month</label><input autocomplete="off" name="${privateInputName()}" id="sa_ym" type="month" value="${def}" max="${cap}" onchange="salAddPick(this.value)">
     <div id="sa_body"></div>`,
@@ -2691,15 +2704,15 @@ function salAddForm(){   // add (or fill in) any single month, up to the last co
 }
 function salAddPick(ym){   // fields follow the chosen month: its own record if there is one, otherwise the month before it
   const body = $('sa_body'); if (!body || !/^\d{4}-\d{2}$/.test(ym)) return;
-  const ex = S.salary.find(r => r.ym === ym && ym <= ymPrev());
+  const ex = S.salary.find(r => r.ym === ym && ym <= salaryThrough());
   const prior = salSorted().filter(r => r.ym < ym).pop() || salCurrent() || SAL_BLANK, c = ex || {...prior, incentive:0,salaryTreatments:salCleanTreatments(prior.salaryTreatments,false)};
   body.innerHTML = `<p class="note" style="margin:4px 0 0">${ex ? ymLabel(ym) + ' is already recorded — saving will update it.' : 'Not recorded yet. Prefilled from the previous month — change anything that differs.'}</p>${salFields('sm', c, true)}`;
   salPreview('sm');
 }
 function saveSalAdd(){
-  const ym = $('sa_ym').value, cap = ymPrev();
+  const ym = $('sa_ym').value, cap = salaryThrough();
   if (!/^\d{4}-\d{2}$/.test(ym)) return toast('Pick the month');
-  if (ym > cap) return toast('Salary can be added up to ' + ymLabel(cap) + ' (last completed month)');
+  if (ym > cap) return toast('Salary can be added up to ' + ymLabel(cap) + '');
   ui.salFy = fyLabel(ym); saveSalMonth(ym);
 }
 function salMonthForm(ym){
