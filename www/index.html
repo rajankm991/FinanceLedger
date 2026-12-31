@@ -637,7 +637,7 @@ function resetLedgerUi(tab='home'){
 }
 
 /* Medical insurance and Gratuity are annual amounts. Salary months are never projected: only months you have entered (or that were carried forward after they ended) exist. */
-function salBackfill(d){
+function salBackfill(d, includePayday=false){
   // Normalize once on old records before any automatic salary carry-forward.
   for(const [list,bonus] of [[d.salary||[],true],[d.salRevs||[],false]])list.forEach(r=>{salMigrateAnnexure(r);if(r.salaryRowOrder!==undefined)r.salaryRowOrder=salCleanRowOrder(r.salaryRowOrder,salCleanExtras(r.extraSalaryRows).length,bonus);});
   (d.salary || []).forEach(r => {
@@ -649,7 +649,7 @@ function salBackfill(d){
     d.salary = d.salary.filter(r => r.ym <= cur);   // no projected months
     // carry forward: once a month is over, repeat the previous month's pay structure (bonus 0) so you only edit a month when something changed.
     // Only completed months are ever filled, never future ones, and only after the last recorded month.
-    const py = cur.slice(5) === '01' ? (+cur.slice(0,4) - 1) + '-12' : cur.slice(0,4) + '-' + String(+cur.slice(5) - 1).padStart(2,'0');
+    const py = includePayday === true ? cur : cur.slice(5) === '01' ? (+cur.slice(0,4) - 1) + '-12' : cur.slice(0,4) + '-' + String(+cur.slice(5) - 1).padStart(2,'0');
     const base = d.salary.filter(r => r.ym <= py).sort((a,b) => a.ym.localeCompare(b.ym)).pop();
     if (base){
       const nx = s => { let y = +s.slice(0,4), m = +s.slice(5,7) + 1; if (m > 12){ m = 1; y++; } return y + '-' + String(m).padStart(2,'0'); };
@@ -2080,7 +2080,7 @@ function writeUnlockClear(){ writeUnlockedUntil = 0; }
 const WRITE_ACTIONS=new Set([
   'saveTx','delTx','copyDo','ccSave','ccDel','delCcSel','ccMark','ccAddTxn','ccMessageAdd','ccListAdd','ccListRename','ccListDel',
   'customListAdd','customListRename','customListDel','catQuickAdd','catQuickEdit','catQuickDel','saveCat','delCat',
-  'autoProfile','saveProfile','profileDone','tabsDone','setTabsAll','setTabOn','salAutoToggle','saveSalaryUpdate','delSalRev','saveSalAdd','saveSalMonth','delSalMonth',
+  'autoProfile','saveProfile','profileDone','tabsDone','setTabsAll','setTabOn','salAutoToggle','saveSalaryDay','saveSalaryUpdate','delSalRev','saveSalAdd','saveSalMonth','delSalMonth',
   'pSet','cfPerson','saveApprove','pReject','gRejectSel','gDo','gUngroup','stPaste','stFile','stImport',
   'importJSON','restoreFile','restoreImportBackup','resetGo','rescueReset','logoutDo',
   'driveImport','driveImportFile','saveDriveSetup','setReconnectMode','syncTurnOn','syncTurnOff','lockDelay'
@@ -2195,17 +2195,31 @@ function salFY(){
   });
   return Object.values(m).sort((a,b) => a.fy.localeCompare(b.fy));
 }
-/* Option "Add my salary to Transactions automatically" (Salary tab): ONE Income line (that month's In-hand, category Salary, dated the last day of the month) for every month that
-   exists in the Salary tab from the month you tick the box (S.salTxnFrom) onwards - the current month and every month the Salary tab creates later. Nothing is projected,
-   and months before that are never added, changed or removed. An automatic line follows the Salary tab. If you change its amount yourself in Transactions, the app leaves
-   your amount alone. A line you delete is not added again (switch the option off and on to add them again). dry = only count what would be added. */
-const SAL_CAT = 'Salary', salDesc = ym => 'Salary · ' + ymLabel(ym), salDate = ym => ym + '-' + String(new Date(+ym.slice(0,4), +ym.slice(5,7), 0).getDate()).padStart(2,'0');
+// Existing schedules without a selected day retain completed-month posting.
+const SAL_CAT = 'Salary', salDesc = ym => 'Salary · ' + ymLabel(ym);
+function salaryDay(){
+  const day = Number(S.settings.salaryDay);
+  return Number.isInteger(day) && day >= 1 && day <= 31 ? day : 0;
+}
+function salDate(ym){
+  const last = new Date(+ym.slice(0,4), +ym.slice(5,7), 0).getDate();
+  return ym + '-' + String(Math.min(salaryDay() || 31,last)).padStart(2,'0');
+}
 function salSync(dry){
   const out = {changed:0, created:0};
   try {
     if (!S.settings.salaryToTxn) return out;
     const from = S.salTxnFrom || ymNow(), done = (S.salTxnDone || []).filter(y => y >= from), known = new Set();
-    S.salary.filter(r => r.ym >= from && r.ym <= ymPrev()).forEach(r => {
+    const current = ymNow(), due = salaryDay() && today() >= salDate(current);
+    const through = due ? current : ymPrev();
+    const rows = S.salary.filter(r => r.ym >= from && r.ym <= through);
+    if (due && current >= from && !rows.some(r=>r.ym===current)){
+      // Reuse carry-forward and revisions without changing the completed-month report.
+      const copy = {salary:S.salary.map(r=>({...r})),salRevs:(S.salRevs||[]).map(r=>({...r})),salAutoThrough:S.salAutoThrough};
+      const pay = salBackfill(copy,true).salary.find(r=>r.ym===current);
+      if(pay) rows.push(pay);
+    }
+    rows.forEach(r => {
       const ym = r.ym, amt = Math.round(sInHand(r) * 100) / 100; if (!(amt > 0)) return; known.add(ym);
       const desc = salDesc(ym);
       const t = S.transactions.find(x => x.salYm === ym) || S.transactions.find(x => !x.salYm && x.type === 'Income' && (x.category === SAL_CAT || x.notes==='Added automatically from the Salary tab') && x.description === desc);
@@ -2228,7 +2242,7 @@ function salSync(dry){
       }
     });
     // an automatic line whose Salary-tab month is gone (deleted, or never existed) is removed, unless you edited its amount; months before the start month are never touched
-    const gone = S.transactions.filter(t => t.salYm && t.salYm >= from && !known.has(t.salYm) && t.amount === t.salAmt);
+    const gone = S.transactions.filter(t => t.salYm && t.salYm >= from && t.salYm <= through && !known.has(t.salYm) && t.amount === t.salAmt);
     if (gone.length){ out.changed += gone.length; if (!dry) S.transactions = S.transactions.filter(t => !gone.includes(t)); }
     if (!dry){ S.salTxnDone = done; S.salTxnFrom = from; }
   } catch(e){}
@@ -2237,15 +2251,35 @@ function salSync(dry){
 function salAutoBox(){
   const on = !!S.settings.salaryToTxn;
   return `<div class="panel" style="padding:10px 14px;display:flex;align-items:center;gap:6px 14px;flex-wrap:wrap">
-    <label style="display:flex;align-items:center;gap:10px;cursor:pointer;margin:0;font-weight:700"><input type="checkbox" ${on ? 'checked' : ''} onchange="salAutoToggle(this)" style="width:18px;height:18px;margin:0;flex:none"> Add salary to Transactions from this month</label>
+    <label style="display:flex;align-items:center;gap:10px;cursor:pointer;margin:0;font-weight:700"><input type="checkbox" ${on ? 'checked' : ''} onchange="salAutoToggle(this)" style="width:18px;height:18px;margin:0;flex:none"> Add salary to Transactions automatically</label>
+    ${on ? `<span>${salaryDay() ? 'Monthly on day ' + salaryDay() : 'After month-end'}</span><button class="loadbtn light" onclick="salaryDayForm()">Change date</button>` : ''}
     </div>`;
 }
 function salAutoToggle(el){
   if (!el.checked){ S.settings.salaryToTxn = false; if(!save())return; render(); return toast('Automatic salary is off. Lines already added stay in Transactions'); }
-  const prev = S.salTxnDone, prevFrom = S.salTxnFrom; S.settings.salaryToTxn = true; S.salTxnDone = []; S.salTxnFrom = ymNow();
-  const plan = salSync(true);
-  if (plan.created && !confirm('Add ' + plan.created + ' salary line' + (plan.created > 1 ? 's' : '') + ' from the Salary tab (current month onwards) to Transactions as Income now?\n\nPast months are not added.')){ S.settings.salaryToTxn = false; S.salTxnDone = prev; S.salTxnFrom = prevFrom; el.checked = false; return; }
-  const r = salSync(); if(!save())return; render(); toast(r.created ? r.created + ' salary line' + (r.created > 1 ? 's' : '') + ' added to Transactions' : 'Automatic salary is on');
+  el.checked = false;
+  salaryDayForm();
+}
+function salaryDayForm(){
+  const options = Array.from({length:31},(_,i)=>`<option value="${i+1}" ${salaryDay()===i+1?'selected':''}>${i+1}</option>`).join('');
+  sheet('Monthly salary date',`
+    <label for="salaryDaySelect">Day of the month</label>
+    <select id="salaryDaySelect" required style="width:100%"><option value="">Select a day</option>${options}</select>
+    <p>Starting this month, salary is added when you use the app on or after payday. Shorter months use their last day.</p>
+    <p>Existing transactions keep their dates.</p>`,
+    B('Cancel','light','closeSheet()')+B('Save date','','saveSalaryDay()'));
+}
+function saveSalaryDay(){
+  const field = $('salaryDaySelect');
+  if(!field || !field.reportValidity()) return;
+  if(!S.settings.salaryToTxn){
+    S.salTxnDone = [];
+    S.salTxnFrom = ymNow();
+  }
+  S.settings.salaryDay = Number(field.value);
+  S.settings.salaryToTxn = true;
+  if(!save()) return;
+  closeSheet(); render(); toast('Monthly salary date saved');
 }
 const signed = (n, f=money) => (n >= 0 ? '+' : '−') + f(Math.abs(n));
 
